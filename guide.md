@@ -1,0 +1,64 @@
+# texgen guide (for agents)
+
+texgen makes tiling PBR textures. Two ways: paint with an image model (`gen`, costs money) or render a `.mat` program (`render`, free,
+exact maps, seeds and parameters). The usual job: get ONE reference image, then write a `.mat` that reproduces it.
+You are the fitting loop: render, LOOK at the PNGs, edit the file, repeat.
+
+## Commands (each prints one JSON object)
+    texgen render FILE.mat --out DIR [--seed N] [--size 1024] [--set name=value]...   albedo/height/normal/ao/roughness.png
+    texgen palette IMG [--n 7]        colours of an image, dark to light (for ramps)
+    texgen grid IMG --out OUT.png     the image at 2x its size with a line every 64 image pixels, brighter every 256 (to read coordinates)
+    texgen view DIR                   DIR/view.html: sphere, floor, 2D
+    texgen seam IMG | maps IMG | score IMG | spent
+    texgen gen "subject" --out DIR    paid; needs OPENROUTER_API_KEY
+
+## .mat files
+One statement per line; `#` starts a comment line. `name = op args...`; an arg is a number, a param name or an earlier name.
+Every field is a tiling square of values, normally 0..1. Colours are `#rrggbb` (lower case) or a colour field.
+Required: `albedo NAME`, `height NAME`. Optional: `rough NAME`, `material stone|wood|metal|fabric`, `param NAME VALUE`.
+
+Layouts (X also gives X.id, a random value per piece; X.mask; X.u X.v, position inside the piece):
+    X = stones grid radius salt          one rounded stone per grid cell (radius ~0.6-0.8 cell units); also X.dome (round profile)
+    X = bricks cols rows gap bevel       running bond; gap and bevel in brick heights; rows even
+    X = herringbone planks length gap bevel   at 45 degrees; widths: planks = how many across, a multiple of length
+    X = top A B                          two stone layers, the higher wins (keeps id/mask/dome/u/v)
+    X = scale A factor                   lower a stone layer, keeping its id/mask/dome/u/v
+    X = chips A depth freq               bites out of brick/plank edges (depth ~0.1-0.4)
+    X = warp A WX WY amount              displace by two noise fields (amount in texture widths, ~0.01)
+Fields:
+    X = noise freq octaves gain          fractal noise 0..1
+    X = dots grid radius chance salt     sparse round dots (speckles, pits)
+    X = grain PIECES freqU freqV octaves streaks along planks or bricks
+    X = add|sub|mul|max|min A B
+    X = mix A B T                        A + (B - A) * T
+    X = step A lo hi                     smooth threshold
+    X = rand A salt                      another random value per distinct A (e.g. of X.id)
+    X = light HEIGHT gain                1 on flat ground, more/less on slopes lit from the top left (gain ~1)
+Colour:
+    C = ramp A #c1 #c2 ...               colours along A
+    C = vary C A lo hi                   brightness multiply, lo at A=0 and hi at A=1
+    C = over C1 C2 MASK                  C2 where MASK is 1
+    C = skin PIECES ref.jpg cx cy length width degrees [cx cy ...]
+        colour each piece from a patch of the reference (centre, size, angle, in ITS pixels). Give several patches. Keep each patch
+        strictly inside one stone/brick/plank, or gap lines appear in every piece. The path is relative to where you run texgen.
+
+## Example
+    material stone
+    param moss 0.4
+    b = bricks 6 20 0.2 0.14
+    tone = ramp b.id #7b3f30 #a45a43 #b06a50
+    col = over #8a8478 tone b.mask
+    patch = noise 3 6 0.62
+    hi = sub 1.1 moss
+    m0 = sub patch hi
+    m = step m0 0.0 0.16
+    col2 = over col #4d5424 m
+    albedo col2
+    height b
+
+## Working method
+1. Look at the reference. Count the pieces across and down: that fixes the layout numbers.
+2. Get the layout right with flat colours first; compare side by side.
+3. Add colour (`palette`, then `skin` for real surface detail; `grid` to read patch coordinates).
+4. Add wear last and lightly: dots and noise are easy to overdo.
+5. Check seeds 1..3 and any param you expose. Tiling is automatic.

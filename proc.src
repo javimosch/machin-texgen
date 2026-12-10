@@ -731,7 +731,7 @@ func cmd_render() {
     if albedo == "" || height == "" { fail("the file needs an `albedo NAME` and a `height NAME` line") }
     mat := material(mname)
     dir := opt("out", replace(path, ".mat", ""))
-    mkdir(dir)
+    mkdirs(dir)
     col := colour(x, albedo)
     hf := field(x, height)
     img := img_new(w, w)

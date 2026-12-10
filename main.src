@@ -145,7 +145,7 @@ func cmd_gen() {
     if subject == "" { fail("usage: texgen gen \"<subject>\" [--size 3] [--model M] [--quality low|medium|high] [--res 1K|2K|4K] [--out DIR]") }
     prompt := "generate a high detailed scanned, seamless, tileable, albedo " + subject + " in " + opt("size", "3") + "x" + opt("size", "3") + " meters dimensions, as photo texture, seen straight from above, orthographic. NO shadows. NO reflections. No borders, no text."
     dir := opt("out", slug(subject))
-    mkdir(dir)
+    mkdirs(dir)
     path := dir + "/albedo.png"
     mat := material(opt("material", "stone"))
     remember(dir, mat.name)
@@ -187,16 +187,61 @@ func cmd_maps() {
     path := positional(1)
     if path == "" { fail("usage: texgen maps <albedo> [--material stone|wood|metal|fabric] [--strength N] [--out DIR]") }
     dir := opt("out", ".")
-    mkdir(dir)
+    mkdirs(dir)
     mat := material_for(dir_of(path))
     files := make_maps(img_load(path), mat, num(opt("strength", str(mat.strength))), dir)
     remember(dir, mat.name)
     println("{\"ok\":true,\"material\":" + json(mat.name) + ",\"metalness\":" + str(mat.metal) + ",\"files\":" + json(files) + "}")
 }
 
+// mkdir for every parent too
+func mkdirs(path) {
+    parts := split(path, "/")
+    at := ""
+    i := 0
+    for i < len(parts) {
+        at = at + parts[i] + "/"
+        mkdir(at)
+        i = i + 1
+    }
+}
+
+// the image at twice its size with a line every 64 of its pixels, brighter every 256: for reading patch coordinates
+func cmd_grid() {
+    m := img_load(positional(1))
+    o := img_new(m.w * 2, m.h * 2)
+    y := 0
+    for y < o.h {
+        x := 0
+        for x < o.w {
+            c := 0
+            for c < 3 {
+                setpx(o, x, y, c, px(m, x / 2, y / 2, c))
+                c = c + 1
+            }
+            if x % 128 == 0 || y % 128 == 0 {
+                red := 0
+                if (x % 512 == 0 && y % 128 != 0) || (y % 512 == 0 && x % 128 != 0) { red = 255 }
+                setpx(o, x, y, 0, red)
+                setpx(o, x, y, 1, 255 - red)
+                setpx(o, x, y, 2, 255 - red)
+            }
+            x = x + 1
+        }
+        y = y + 1
+    }
+    out := opt("out", "grid.png")
+    img_save(o, out)
+    println("{\"ok\":true,\"file\":" + json(out) + ",\"line_every_px\":64}")
+}
+
 func main() {
     cmd := positional(0)
-    if cmd == "gen" {
+    if cmd == "guide" {
+        println(guide_text())
+    } else if cmd == "grid" {
+        cmd_grid()
+    } else if cmd == "gen" {
         cmd_gen()
     } else if cmd == "seam" {
         cmd_seam()
@@ -213,6 +258,6 @@ func main() {
     } else if cmd == "spent" {
         println("{\"ok\":true,\"spent_usd\":" + str(spent()) + ",\"ledger\":" + json(ledger_path()) + "}")
     } else {
-        println("{\"tool\":\"texgen\",\"version\":\"0.0.1\",\"commands\":{\"gen\":\"<subject> [--size M] [--model openai/gpt-image-2|google/gemini-nano-banana-3] [--quality low] [--res 1K] [--out DIR] [--material stone|wood|metal|fabric] [--max-usd 1.0]\",\"seam\":\"<image> [--method blend|model] [--band 0.12] [--out FILE]\",\"maps\":\"<albedo> [--material stone|wood|metal|fabric] [--strength N] [--out DIR]\",\"view\":\"<dir> [--albedo FILE] [--out FILE] [--material stone|wood|metal|fabric] [--strength N]\",\"render\":\"<file.mat> [--out DIR] [--seed N] [--size 1024] [--set name=value]\",\"palette\":\"<image> [--n 5]\",\"score\":\"<image>\",\"spent\":\"\"},\"env\":[\"OPENROUTER_API_KEY\",\"TEXGEN_LEDGER\"],\"output\":\"JSON on stdout\"}")
+        println("{\"tool\":\"texgen\",\"version\":\"0.0.1\",\"start_here\":\"texgen guide\",\"commands\":{\"guide\":\"how to write materials\",\"grid\":\"<image> [--out FILE]\",\"gen\":\"<subject> [--size M] [--model openai/gpt-image-2|google/gemini-nano-banana-3] [--quality low] [--res 1K] [--out DIR] [--material stone|wood|metal|fabric] [--max-usd 1.0]\",\"seam\":\"<image> [--method blend|model] [--band 0.12] [--out FILE]\",\"maps\":\"<albedo> [--material stone|wood|metal|fabric] [--strength N] [--out DIR]\",\"view\":\"<dir> [--albedo FILE] [--out FILE] [--material stone|wood|metal|fabric] [--strength N]\",\"render\":\"<file.mat> [--out DIR] [--seed N] [--size 1024] [--set name=value]\",\"palette\":\"<image> [--n 5]\",\"score\":\"<image>\",\"spent\":\"\"},\"env\":[\"OPENROUTER_API_KEY\",\"TEXGEN_LEDGER\"],\"output\":\"JSON on stdout\"}")
     }
 }
