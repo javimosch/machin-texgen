@@ -29,7 +29,9 @@ Layouts (X also gives X.id, a random value per piece; X.mask; X.u X.v, position 
     X = scatter KIND grid chance long wide salt [holes]   KIND leaf|oval|lobed|needle|twig. Randomly turned and stacked; long/wide in
                                          cell units (needle/twig: wide = thickness). X = height, X.mask, X.id, X.u X.v, X.rib (veins),
                                          X.spot (blotches); holes 0..1 eats holes in leaves
-    X = scatter cutout grid chance long salt sheet.png    strew the separate objects found on the picture's plain background (a sheet
+    X = scatter cutout grid chance long salt sheet.png [dome] [veins] [curl]
+                                         relief: dome 0 flat .. 1 round (pebbles), veins raises markings, curl lifts the ends
+                                         (defaults 0.2 0.6 0.4); strew the separate objects found on the picture's plain background (a sheet
                                          of leaves on white). X = height, X.mask, X.id, X.color (their pixels: col = over col X.color X.mask)
     X = chips A depth freq               bites out of brick/plank edges (depth ~0.1-0.4)
     X = warp A WX WY amount              displace by two noise fields (amount in texture widths, ~0.01)

@@ -1,0 +1,28 @@
+# pebble beach from a sheet of separate pebbles (materials/refs/pebbles.jpg): round relief, no veins to speak of, no curl
+material stone
+param pebbles 0.97
+d1 = noise 8 5 0.6
+d2 = noise 90 4 0.65
+dm = mix d1 d2 0.55
+sand = ramp dm #4a3f31 #6b5c46 #85745a #9c8a6c
+grit = dots 170 0.45 0.5 1
+sand2 = vary sand grit 1.0 1.35
+a = scatter cutout 12 pebbles 1.7 2 materials/refs/pebbles.jpg 1.0 0.3 0.0
+col = over sand2 a.color a.mask
+b = scatter cutout 7 pebbles 1.45 5 materials/refs/pebbles.jpg 1.0 0.3 0.0
+b2 = mul b 1.3
+col2 = over col b.color b.mask
+a0 = mul dm 0.12
+h0 = max a0 a
+h = max h0 b2
+height h
+lit = light h 1.4
+l1 = max lit 0.65
+l2 = min l1 1.3
+# the gaps between pebbles sit in shadow
+gap = step h 0.08 0.45
+col3 = vary col2 gap 0.6 1.0
+shaded = vary col3 l2 0.0 1.0
+albedo shaded
+rg = mix 0.85 0.85 d2
+rough rg

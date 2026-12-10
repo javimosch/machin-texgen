@@ -22,7 +22,9 @@ flatter and more regular than the AI references they imitate. **[Website](https:
 - **Scatter:** strew leaves (pointed, oval or lobed, with veins, spots and holes), needles and branching twigs, each turned and stacked
   at its own height.
 - **Cut-outs:** `scatter cutout` finds the separate objects on a picture with a plain background (a sheet of leaves on white) and
-  strews their real pixels.
+  strews their real pixels, with relief: a rounded profile, raised veins and markings, curled ends.
+
+![Cut-outs with relief: autumn leaves and river pebbles, each cut from a sheet made with an image model](docs/cutouts.jpg)
 - **Image-guided detail:** `skin` colours each brick, plank or stone from a patch of a reference image.
 - **PBR maps from a real height field:** albedo, height, normal, ambient occlusion, roughness.
 - **Seeds and parameters** for free variations; every output tiles.

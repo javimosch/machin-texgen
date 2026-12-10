@@ -706,6 +706,42 @@ func scatter(x, name, kind, grid, chance, long, wide, salt, holes) {
     x.f[name + ".spot"] = out[6]
 }
 
+// background pixels that cannot be reached from the border are holes inside an object (a white stripe on a stone): make them object
+func fill_holes(fg, w, h, todo) {
+    n := w * h
+    top := 0
+    i := 0
+    for i < n {
+        if (i < w || i >= n - w || i % w == 0 || i % w == w - 1) && peek_u8(fg, i) == 0 {
+            poke_u8(fg, i, 2)
+            poke_i32(todo, top * 4, i)
+            top = top + 1
+        }
+        i = i + 1
+    }
+    for top > 0 {
+        top = top - 1
+        at := peek_i32(todo, top * 4)
+        around := []int{at - 1, at + 1, at - w, at + w}
+        k := 0
+        for k < 4 {
+            o := around[k]
+            if o >= 0 && o < n && peek_u8(fg, o) == 0 {
+                poke_u8(fg, o, 2)
+                poke_i32(todo, top * 4, o)
+                top = top + 1
+            }
+            k = k + 1
+        }
+    }
+    i = 0
+    for i < n {
+        if peek_u8(fg, i) == 0 { poke_u8(fg, i, 1) }
+        if peek_u8(fg, i) == 2 { poke_u8(fg, i, 0) }
+        i = i + 1
+    }
+}
+
 // find the separate objects on a plain background: labels[i] = 1.. for each, boxes holds x0 y0 x1 y1 per object
 func cutouts(ref) (labels, boxes) {
     n := ref.w * ref.h
@@ -718,10 +754,22 @@ func cutouts(ref) (labels, boxes) {
     fg := alloc(n)
     i := 0
     for i < n {
-        d := absi(peek_u8(ref.p, i * 3) - br) + absi(peek_u8(ref.p, i * 3 + 1) - bg) + absi(peek_u8(ref.p, i * 3 + 2) - bb)
-        if d > 48 { poke_u8(fg, i, 1) }
+        rr := peek_u8(ref.p, i * 3)
+        gg := peek_u8(ref.p, i * 3 + 1)
+        bl := peek_u8(ref.p, i * 3 + 2)
+        d := absi(rr - br) + absi(gg - bg) + absi(bl - bb)
+        // a soft shadow is a greyer, slightly darker background: colourless and not far below it
+        most := rr
+        least := rr
+        if gg > most { most = gg }
+        if bl > most { most = bl }
+        if gg < least { least = gg }
+        if bl < least { least = bl }
+        shadow := most - least < 14 && br + bg + bb - rr - gg - bl < 270
+        if d > 48 && !shadow { poke_u8(fg, i, 1) }
         i = i + 1
     }
+    fill_holes(fg, ref.w, ref.h, todo)
     next := 1
     i = 0
     for i < n {
@@ -771,12 +819,92 @@ func cutouts(ref) (labels, boxes) {
     free(fg)
 }
 
+// per pixel of the sheet: how far inside its object it is (0 edge .. 1 deepest, rounded), and its fine detail (veins, grain)
+func relief_of(ref, labels, boxes) (round, fine) {
+    n := ref.w * ref.h
+    d := plane(n)
+    i := 0
+    for i < n {
+        if peek_i32(labels, i * 4) > 0 { poke_f32(d, i * 4, 100000.0) }
+        i = i + 1
+    }
+    // two passes of a chamfer distance
+    i = ref.w + 1
+    for i < n - ref.w - 1 {
+        near := fget(d, i - 1) + 1.0
+        if fget(d, i - ref.w) + 1.0 < near { near = fget(d, i - ref.w) + 1.0 }
+        if near < fget(d, i) { poke_f32(d, i * 4, near) }
+        i = i + 1
+    }
+    i = n - ref.w - 2
+    for i > ref.w {
+        far := fget(d, i + 1) + 1.0
+        if fget(d, i + ref.w) + 1.0 < far { far = fget(d, i + ref.w) + 1.0 }
+        if far < fget(d, i) { poke_f32(d, i * 4, far) }
+        i = i - 1
+    }
+    deep := []float{}
+    k := 0
+    for k < len(boxes) / 5 {
+        most := 1.0
+        yy := boxes[k * 5 + 2]
+        for yy <= boxes[k * 5 + 4] {
+            xx := boxes[k * 5 + 1]
+            for xx <= boxes[k * 5 + 3] {
+                if peek_i32(labels, (yy * ref.w + xx) * 4) == boxes[k * 5] && fget(d, yy * ref.w + xx) > most { most = fget(d, yy * ref.w + xx) }
+                xx = xx + 1
+            }
+            yy = yy + 1
+        }
+        deep = append(deep, most)
+        k = k + 1
+    }
+    round = plane(n)
+    k = 0
+    for k < len(deep) {
+        yy := boxes[k * 5 + 2]
+        for yy <= boxes[k * 5 + 4] {
+            xx := boxes[k * 5 + 1]
+            for xx <= boxes[k * 5 + 3] {
+                at := yy * ref.w + xx
+                if peek_i32(labels, at * 4) == boxes[k * 5] {
+                    inwards := 1.0 - fget(d, at) / deep[k]
+                    poke_f32(round, at * 4, sqrt(1.0 - inwards * inwards))
+                }
+                xx = xx + 1
+            }
+            yy = yy + 1
+        }
+        k = k + 1
+    }
+    free(d)
+    lum := plane(n)
+    i = 0
+    for i < n {
+        poke_f32(lum, i * 4, float(px(ref, i % ref.w, i / ref.w, 0) + px(ref, i % ref.w, i / ref.w, 1) + px(ref, i % ref.w, i / ref.w, 2)) / 765.0)
+        i = i + 1
+    }
+    soft := blur(lum, ref.w, ref.h, 4)
+    fine = plane(n)
+    i = 0
+    for i < n {
+        edge := fget(lum, i) - fget(soft, i)
+        if edge > 0.12 { edge = 0.12 }
+        if edge < 0.0 - 0.12 { edge = 0.0 - 0.12 }
+        poke_f32(fine, i * 4, edge / 0.12)
+        i = i + 1
+    }
+    free(lum)
+    free(soft)
+}
+
 // strew the objects cut from a picture with a plain background (leaves, petals, pebbles...)
-func scatter_cutout(x, name, grid, chance, long, salt, path) {
+func scatter_cutout(x, name, grid, chance, long, salt, path, dome, veins, curl) {
     ref := img_load(path)
     labels, boxes := cutouts(ref)
     count := len(boxes) / 5
     if count == 0 { fail("scatter cutout: no separate object found on the background of " + path) }
+    round, fine := relief_of(ref, labels, boxes)
     hf := plane(x.n)
     mask := plane(x.n)
     id := plane(x.n)
@@ -813,8 +941,11 @@ func scatter_cutout(x, name, grid, chance, long, salt, path) {
                         // a pixel counts only with its neighbours: this trims the pale fringe off the edge
                         if peek_i32(labels, src * 4) == tagged && peek_i32(labels, (src - 4) * 4) == tagged && peek_i32(labels, (src + 4) * 4) == tagged && peek_i32(labels, (src - 4 * ref.w) * 4) == tagged && peek_i32(labels, (src + 4 * ref.w) * 4) == tagged {
                             at := wrap(int(floor(cy)) + yy, x.w) * x.w + wrap(int(floor(cx)) + xx, x.w)
-                            lum := float(px(ref, sx, sy, 0) + px(ref, sx, sy, 1) + px(ref, sx, sy, 2)) / 765.0
-                            zz := z * (0.88 + 0.12 * lum)
+                            // a rounded body (dome), raised veins and markings, and edges curling up toward the ends
+                            ox := (float(sx - boxes[pick + 1]) / float(bw) - 0.5) * 2.0
+                            oy := (float(sy - boxes[pick + 2]) / float(bh) - 0.5) * 2.0
+                            lift := (ox * ox * (0.4 + tag) + oy * oy * (1.4 - tag)) * 0.5
+                            zz := z * (1.0 - dome * 0.8 + dome * 0.8 * fget(round, src)) + z * veins * 0.12 * fget(fine, src) + curl * 0.2 * lift
                             if zz > fget(hf, at) {
                                 poke_f32(hf, at * 4, zz)
                                 poke_f32(mask, at * 4, 1.0)
@@ -837,6 +968,8 @@ func scatter_cutout(x, name, grid, chance, long, salt, path) {
     x.f[name + ".id"] = id
     x.c[name + ".color"] = col
     free(labels)
+    free(round)
+    free(fine)
     free(ref.p)
 }
 
@@ -955,8 +1088,14 @@ func eval(x, name, t, line) {
         blades(x, name, int(numarg(x, t[1])), int(numarg(x, t[2])), numarg(x, t[3]), numarg(x, t[4]), numarg(x, t[5]), x.seed * 73 + int(numarg(x, t[6])) * 6997)
     } else if op == "scatter" {
         if len(t) > 1 && t[1] == "cutout" {
-            need(t, 7, line)
-            scatter_cutout(x, name, int(numarg(x, t[2])), numarg(x, t[3]), numarg(x, t[4]), x.seed * 83 + int(numarg(x, t[5])) * 6151, t[6])
+            if len(t) < 7 || len(t) > 10 { fail("scatter cutout grid chance long salt sheet [dome] [veins] [curl]: " + line) }
+            dome := 0.2
+            veins := 0.6
+            curl := 0.4
+            if len(t) > 7 { dome = numarg(x, t[7]) }
+            if len(t) > 8 { veins = numarg(x, t[8]) }
+            if len(t) > 9 { curl = numarg(x, t[9]) }
+            scatter_cutout(x, name, int(numarg(x, t[2])), numarg(x, t[3]), numarg(x, t[4]), x.seed * 83 + int(numarg(x, t[5])) * 6151, t[6], dome, veins, curl)
         } else {
             holes := 0.0
             if len(t) == 8 { holes = numarg(x, t[7]) } else { need(t, 7, line) }
