@@ -1,0 +1,69 @@
+# mossy grass: moss cushions with grass tufts, each skinned from the reference
+material stone
+param tufts 0.42
+param cushions 0.45
+param size 18
+# cushions: two overlapping layers so no bare gaps show
+a = stones size 0.95 1
+b = stones 29 0.95 2
+bl = scale b 0.85
+c = top a bl
+wx = noise 22 4 0.6
+wy = noise 26 4 0.6
+cw = warp c wx wy 0.008
+moss1 = skin cw materials/refs/mossgrass.jpg 652 477 96 96 0 286 276 84 84 0 387 345 80 80 0 69 922 72 72 0 530 398 76 76 0 335 560 80 80 0 190 330 70 70 0 760 290 74 74 0
+tint = noise 5 4 0.6
+moss2 = vary moss1 tint 0.88 1.2
+dm = step cw.dome 0.0 0.5
+moss3 = vary moss2 dm 0.85 1.08
+under = ramp tint #303306 #4c5017 #616528
+col = over under moss3 cw.mask
+# a few big rounded cushions, yellower than the carpet
+k = stones 7 0.7 11
+kp = rand k.id 6
+klim = sub 1 cushions
+kon = step kp klim 1.0
+kw = warp k wx wy 0.03
+km = skin k materials/refs/mossgrass.jpg 652 477 96 96 0 286 276 84 84 0 387 345 80 80 0
+kd = step k.dome 0.0 0.9
+kmv = vary km kd 0.82 1.1
+ke = step k.dome 0.05 0.45
+kk = mul ke kon
+col = over col kmv kk
+# grass tufts
+t = stones 10 0.8 3
+pick = rand t.id 9
+lim = sub 1 tufts
+on = step pick lim 1.0
+grass = skin t materials/refs/mossgrass.jpg 641 159 120 120 0 265 387 130 130 0 424 95 110 110 0 684 360 110 110 0 583 244 112 112 0 154 466 100 100 0 461 769 120 120 0 95 843 112 112 0 264 610 120 120 0
+fade = step t.dome 0.0 0.55
+tm = mul fade on
+col2 = over col grass tm
+# second, smaller tufts and weeds
+t2 = stones 22 0.8 7
+p2 = rand t2.id 4
+on2 = step p2 lim 1.0
+small = skin t2 materials/refs/mossgrass.jpg 641 159 90 90 0 424 95 84 84 0 461 769 90 90 0 540 590 60 60 0 745 468 56 56 0
+f2 = step t2.dome 0.1 0.8
+m2 = mul f2 on2
+col3 = over col2 small m2
+yn = noise 4 4 0.6
+ym = step yn 0.4 0.75
+yellow = vary col3 ym 1.08 0.96
+albedo yellow
+# height: cushions, grain, and raised tufts with blade-like noise
+fine = noise 150 3 0.7
+blade = noise 70 3 0.7
+bs = step blade 0.35 0.7
+tuft = mul tm bs
+tuft2 = mul tuft 0.35
+moss = mul cw 0.5
+g = mul fine 0.18
+h0 = add moss g
+h1 = add h0 tuft2
+kh = mul k.dome kk
+kh2 = mul kh 0.3
+h = add h1 kh2
+height h
+rg = mix 0.92 0.92 fine
+rough rg
