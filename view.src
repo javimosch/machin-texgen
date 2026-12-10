@@ -23,6 +23,7 @@ func cmd_view() {
     // maps made from an older albedo would be misleading, so they are made again here
     mkdir(dir + "/maps")
     mat := material_for(dir)
+    remember(dir, mat.name)
     make_maps(img_load(albedo), mat, num(opt("strength", str(mat.strength))), dir + "/maps")
     html := view_template()
     html = replace(html, "__TITLE__", replace(replace(albedo, "<", ""), ">", ""))
