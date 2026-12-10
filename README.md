@@ -52,7 +52,10 @@ flatter and more regular than the AI references they imitate. **[Website](https:
 
 ## Quick start
 
+Download the static Linux binary (x86_64) from the [releases](https://github.com/javimosch/machin-texgen/releases), or build it:
+
     ./build.sh      # needs machin, python3 and a C compiler; the stb image headers are vendored
+    # the example materials and their reference images are in materials/: run them from the repository root
     ./texgen guide                                         # everything an agent needs
     ./texgen render materials/mossbrick.mat --out out/brick --seed 3 --set moss=0.8
     ./texgen view out/brick                                # out/brick/view.html: sphere, floor, 2D (three.js from a CDN)
