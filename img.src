@@ -1,0 +1,240 @@
+extern "texio" {
+    header "texio.h"
+    fn tx_load(string) ptr
+    fn tx_w() i32
+    fn tx_h() i32
+    fn tx_save(string, ptr, i32, i32) i32
+}
+
+// 8-bit RGB image in raw memory
+type Img struct {
+    p int
+    w int
+    h int
+}
+
+func img_new(w, h) (m) { m = Img{alloc(w * h * 3), w, h} }
+
+func img_load(path) (m) {
+    p := tx_load(path)
+    if p == 0 { fail("cannot read image: " + path) }
+    m = Img{p, tx_w(), tx_h()}
+}
+
+func img_save(m, path) { if tx_save(path, m.p, m.w, m.h) == 0 { fail("cannot write " + path) } }
+
+func px(m, x, y, c) (v) { v = peek_u8(m.p, (y * m.w + x) * 3 + c) }
+
+func setpx(m, x, y, c, v) {
+    if v < 0 { v = 0 }
+    if v > 255 { v = 255 }
+    poke_u8(m.p, (y * m.w + x) * 3 + c, v)
+}
+
+func wrap(i, n) (j) {
+    j = i % n
+    if j < 0 { j = j + n }
+}
+
+// the image moved by (dx, dy) with wrap-around
+func roll(m, dx, dy) (o) {
+    o = img_new(m.w, m.h)
+    y := 0
+    for y < m.h {
+        x := 0
+        for x < m.w {
+            sx := wrap(x - dx, m.w)
+            sy := wrap(y - dy, m.h)
+            c := 0
+            for c < 3 { setpx(o, x, y, c, px(m, sx, sy, c)) c = c + 1 }
+            x = x + 1
+        }
+        y = y + 1
+    }
+}
+
+// bilinear resize
+func resize(m, w, h) (o) {
+    o = img_new(w, h)
+    y := 0
+    for y < h {
+        fy := float(y) * float(m.h - 1) / float(h - 1)
+        y0 := int(fy)
+        ty := fy - float(y0)
+        y1 := y0 + 1
+        if y1 >= m.h { y1 = y0 }
+        x := 0
+        for x < w {
+            fx := float(x) * float(m.w - 1) / float(w - 1)
+            x0 := int(fx)
+            tx := fx - float(x0)
+            x1 := x0 + 1
+            if x1 >= m.w { x1 = x0 }
+            c := 0
+            for c < 3 {
+                a := float(px(m, x0, y0, c)) * (1.0 - tx) + float(px(m, x1, y0, c)) * tx
+                b := float(px(m, x0, y1, c)) * (1.0 - tx) + float(px(m, x1, y1, c)) * tx
+                setpx(o, x, y, c, int(a * (1.0 - ty) + b * ty + 0.5))
+                c = c + 1
+            }
+            x = x + 1
+        }
+        y = y + 1
+    }
+}
+
+func absi(v) (a) {
+    a = v
+    if v < 0 { a = 0 - v }
+}
+
+// difference across the wrap edge over the mean difference of interior neighbours (about 1.0 = no visible seam)
+func seam_score(m) (sx, sy) {
+    edge := 0
+    inner := 0
+    n := 0
+    step := m.w / 16
+    y := 0
+    for y < m.h {
+        c := 0
+        for c < 3 {
+            edge = edge + absi(px(m, 0, y, c) - px(m, m.w - 1, y, c))
+            x := step
+            for x < m.w - 1 {
+                inner = inner + absi(px(m, x, y, c) - px(m, x - 1, y, c))
+                n = n + 1
+                x = x + step
+            }
+            c = c + 1
+        }
+        y = y + 1
+    }
+    sx = float(edge) / float(m.h * 3) / (float(inner) / float(n) + 0.001)
+    edge = 0
+    inner = 0
+    n = 0
+    step = m.h / 16
+    x := 0
+    for x < m.w {
+        c := 0
+        for c < 3 {
+            edge = edge + absi(px(m, x, 0, c) - px(m, x, m.h - 1, c))
+            y := step
+            for y < m.h - 1 {
+                inner = inner + absi(px(m, x, y, c) - px(m, x, y - 1, c))
+                n = n + 1
+                y = y + step
+            }
+            c = c + 1
+        }
+        x = x + 1
+    }
+    sy = float(edge) / float(m.w * 3) / (float(inner) / float(n) + 0.001)
+}
+
+func smooth(t) (s) {
+    if t < 0.0 { t = 0.0 }
+    if t > 1.0 { t = 1.0 }
+    s = t * t * (3.0 - 2.0 * t)
+}
+
+// local seam removal on one axis: near the two edges, cross-fade to the half-shifted copy (continuous there).
+// Contrast is kept by renormalising around the mean colour.
+func blend_axis(m, horizontal, band) (o) {
+    o = img_new(m.w, m.h)
+    n := m.w
+    dx := m.w / 2
+    dy := 0
+    if !horizontal {
+        n = m.h
+        dx = 0
+        dy = m.h / 2
+    }
+    s := roll(m, dx, dy)
+    mean := []float{0.0, 0.0, 0.0}
+    y := 0
+    for y < m.h {
+        x := 0
+        for x < m.w {
+            c := 0
+            for c < 3 { mean[c] = mean[c] + float(px(m, x, y, c)) c = c + 1 }
+            x = x + 1
+        }
+        y = y + 1
+    }
+    c := 0
+    for c < 3 { mean[c] = mean[c] / float(m.w * m.h) c = c + 1 }
+    y := 0
+    for y < m.h {
+        x := 0
+        for x < m.w {
+            i := x
+            if !horizontal { i = y }
+            d := i
+            if n - 1 - i < d { d = n - 1 - i }
+            k := 1.0 - smooth(float(d) / (float(n) * band))
+            norm := sqrt(k * k + (1.0 - k) * (1.0 - k))
+            c := 0
+            for c < 3 {
+                v := (float(px(s, x, y, c)) - mean[c]) * k + (float(px(m, x, y, c)) - mean[c]) * (1.0 - k)
+                setpx(o, x, y, c, int(v / norm + mean[c] + 0.5))
+                c = c + 1
+            }
+            x = x + 1
+        }
+        y = y + 1
+    }
+}
+
+func blend_seamless(m, band) (o) { o = blend_axis(blend_axis(m, true, band), false, band) }
+
+// take `fix` along the central cross of `base`, fading out before the borders
+func paste_cross(base, fix) (o) {
+    o = img_new(base.w, base.h)
+    y := 0
+    for y < base.h {
+        v := float(y) / float(base.h)
+        x := 0
+        for x < base.w {
+            u := float(x) / float(base.w)
+            du := u - 0.5
+            if du < 0.0 { du = 0.0 - du }
+            dv := v - 0.5
+            if dv < 0.0 { dv = 0.0 - dv }
+            d := du
+            if dv < d { d = dv }
+            k := 1.0 - smooth((d - 0.04) / 0.06)
+            eu := u
+            if 1.0 - u < eu { eu = 1.0 - u }
+            ev := v
+            if 1.0 - v < ev { ev = 1.0 - v }
+            e := eu
+            if ev < e { e = ev }
+            k = k * smooth(e / 0.08)
+            c := 0
+            for c < 3 { setpx(o, x, y, c, int(float(px(base, x, y, c)) * (1.0 - k) + float(px(fix, x, y, c)) * k + 0.5)) c = c + 1 }
+            x = x + 1
+        }
+        y = y + 1
+    }
+}
+
+// 2x2 preview at the original size
+func tiled(m) (o) {
+    o = img_new(m.w, m.h)
+    y := 0
+    for y < m.h {
+        x := 0
+        for x < m.w {
+            c := 0
+            for c < 3 {
+                sx := wrap(x * 2, m.w)
+                sy := wrap(y * 2, m.h)
+                setpx(o, x, y, c, (px(m, sx, sy, c) + px(m, wrap(sx + 1, m.w), sy, c) + px(m, sx, wrap(sy + 1, m.h), c) + px(m, wrap(sx + 1, m.w), wrap(sy + 1, m.h), c)) / 4)
+                c = c + 1
+            }
+            x = x + 1
+        }
+        y = y + 1
+    }
+}

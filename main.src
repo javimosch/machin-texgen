@@ -1,0 +1,186 @@
+type Datum struct {
+    b64_json string
+}
+
+type Usage struct {
+    cost float
+}
+
+type Resp struct {
+    data []Datum
+    usage Usage
+}
+
+func fail(msg) {
+    println("{\"ok\":false,\"error\":" + json(msg) + "}")
+    exit(1)
+}
+
+// --name value (every flag takes one)
+func opt(name, def) (v) {
+    v = def
+    a := args()
+    i := 1
+    for i < len(a) - 1 {
+        if a[i] == "--" + name { v = a[i + 1] }
+        i = i + 1
+    }
+}
+
+func positional(k) (v) {
+    v = ""
+    a := args()
+    seen := 0
+    i := 1
+    for i < len(a) {
+        if index(a[i], "--") == 0 {
+            i = i + 2
+        } else {
+            if seen == k { v = a[i] }
+            seen = seen + 1
+            i = i + 1
+        }
+    }
+}
+
+func num(s) (f) {
+    f = parse_float(s)
+}
+
+// money already spent through this tool, kept in a ledger file (one cost per line)
+func ledger_path() (p) {
+    p = env("TEXGEN_LEDGER")
+    if p == "" { p = env("HOME") + "/.texgen-ledger" }
+}
+
+func spent() (total) {
+    total = 0.0
+    lines := split(bytes_str(read_file_bytes(ledger_path())), "\n")
+    i := 0
+    for i < len(lines) {
+        if lines[i] != "" { total = total + num(lines[i]) }
+        i = i + 1
+    }
+}
+
+func record(cost) {
+    old := bytes_str(read_file_bytes(ledger_path()))
+    if write_file_bytes(ledger_path(), bytes(old + str(cost) + "\n")) < 0 { eprintln("warning: cannot write the ledger") }
+}
+
+// one image from OpenRouter; ref is a PNG to edit, or ""
+func request(prompt, ref, out) (cost) {
+    key := env("OPENROUTER_API_KEY")
+    if key == "" { fail("set OPENROUTER_API_KEY (e.g. sealed exec --env OPENROUTER_API_KEY=openrouter/texgen -- texgen ...)") }
+    cap := num(opt("max-usd", "1.0"))
+    if spent() >= cap { fail("budget reached: spent " + str(spent()) + " of " + str(cap) + " USD (" + ledger_path() + ")") }
+    model := opt("model", "openai/gpt-image-2")
+    body := "{\"model\":" + json(model) + ",\"prompt\":" + json(prompt) + ",\"n\":1,\"aspect_ratio\":\"1:1\""
+    if index(model, "openai/") == 0 {
+        body = body + ",\"quality\":" + json(opt("quality", "low")) + ",\"output_format\":\"png\""
+    } else {
+        body = body + ",\"resolution\":" + json(opt("res", "1K"))
+    }
+    if ref != "" { body = body + ",\"input_references\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64," + base64_encode_bytes(read_file_bytes(ref)) + "\"}}]" }
+    body = body + "}"
+    status, reply, err := http_request("POST", env_or("TEXGEN_URL", "https://openrouter.ai/api/v1/images/generations"), []string{"Authorization: Bearer " + key, "Content-Type: application/json"}, body)
+    if err != "" { fail("request failed (" + err + "); it may still have been billed") }
+    if status != 200 { fail("HTTP " + str(status) + ": " + substr(reply, 0, 400)) }
+    r := parse(reply, Resp{})
+    if len(r.data) == 0 { fail("no image in the reply: " + substr(reply, 0, 400)) }
+    cost = r.usage.cost
+    record(cost)
+    if write_file_bytes(out, base64_decode_bytes(r.data[0].b64_json)) < 0 { fail("cannot write " + out) }
+}
+
+func env_or(name, def) (v) {
+    v = env(name)
+    if v == "" { v = def }
+}
+
+func slug(s) (o) {
+    o = ""
+    i := 0
+    for i < len(s) && len(o) < 40 {
+        c := substr(s, i, i + 1)
+        if index("abcdefghijklmnopqrstuvwxyz0123456789", c) >= 0 {
+            o = o + c
+        } else if o != "" && substr(o, len(o) - 1, len(o)) != "-" {
+            o = o + "-"
+        }
+        i = i + 1
+    }
+    if o == "" { o = "texture" }
+}
+
+func score_json(m) (s) {
+    sx, sy := seam_score(m)
+    s = "{\"x\":" + str(sx) + ",\"y\":" + str(sy) + "}"
+}
+
+func cmd_gen() {
+    subject := positional(1)
+    if subject == "" { fail("usage: texgen gen \"<subject>\" [--size 3] [--model M] [--quality low|medium|high] [--res 1K|2K|4K] [--out DIR]") }
+    prompt := "generate a high detailed scanned, seamless, tileable, albedo " + subject + " in " + opt("size", "3") + "x" + opt("size", "3") + " meters dimensions, as photo texture, seen straight from above, orthographic. NO shadows. NO reflections. No borders, no text."
+    dir := opt("out", slug(subject))
+    mkdir(dir)
+    path := dir + "/albedo.png"
+    cost := request(prompt, "", path)
+    m := img_load(path)
+    img_save(m, path)
+    println("{\"ok\":true,\"albedo\":" + json(path) + ",\"w\":" + str(m.w) + ",\"h\":" + str(m.h) + ",\"seam\":" + score_json(m) + ",\"cost_usd\":" + str(cost) + ",\"spent_usd\":" + str(spent()) + ",\"prompt\":" + json(prompt) + "}")
+}
+
+func cmd_seam() {
+    path := positional(1)
+    if path == "" { fail("usage: texgen seam <image> [--method blend|model] [--band 0.12] [--out FILE]") }
+    m := img_load(path)
+    out := opt("out", replace(replace(path, ".png", ""), ".jpg", "") + "-seamless.png")
+    method := opt("method", "blend")
+    cost := 0.0
+    before := score_json(m)
+    result := img_new(1, 1)
+    if method == "model" {
+        half := roll(m, m.w / 2, m.h / 2)
+        tmp := out + ".half.png"
+        img_save(half, tmp)
+        cost = request("This image is a texture with a visible vertical seam and a visible horizontal seam crossing in the middle. Repaint only the areas along those two lines so the material continues naturally across them. Keep the rest of the image identical: same scale, colours and layout. NO shadows, no text.", tmp, out)
+        fix := resize(img_load(out), m.w, m.h)
+        // the repaired cross leaves short ends at the borders: a narrow local blend closes them
+        result = blend_seamless(paste_cross(half, fix), 0.05)
+    } else if method == "blend" {
+        result = blend_seamless(m, num(opt("band", "0.12")))
+    } else {
+        fail("unknown method: " + method)
+    }
+    img_save(result, out)
+    preview := replace(out, ".png", "") + "-2x2.png"
+    img_save(tiled(result), preview)
+    println("{\"ok\":true,\"file\":" + json(out) + ",\"preview_2x2\":" + json(preview) + ",\"seam_before\":" + before + ",\"seam_after\":" + score_json(result) + ",\"cost_usd\":" + str(cost) + "}")
+}
+
+func cmd_maps() {
+    path := positional(1)
+    if path == "" { fail("usage: texgen maps <albedo> [--strength 2] [--out DIR]") }
+    dir := opt("out", ".")
+    mkdir(dir)
+    files := make_maps(img_load(path), num(opt("strength", "2")), dir)
+    println("{\"ok\":true,\"files\":" + json(files) + "}")
+}
+
+func main() {
+    cmd := positional(0)
+    if cmd == "gen" {
+        cmd_gen()
+    } else if cmd == "seam" {
+        cmd_seam()
+    } else if cmd == "maps" {
+        cmd_maps()
+    } else if cmd == "score" {
+        println("{\"ok\":true,\"seam\":" + score_json(img_load(positional(1))) + "}")
+    } else if cmd == "spent" {
+        println("{\"ok\":true,\"spent_usd\":" + str(spent()) + ",\"ledger\":" + json(ledger_path()) + "}")
+    } else {
+        println("{\"tool\":\"texgen\",\"version\":\"0.0.1\",\"commands\":{\"gen\":\"<subject> [--size M] [--model openai/gpt-image-2|google/gemini-nano-banana-3] [--quality low] [--res 1K] [--out DIR] [--max-usd 1.0]\",\"seam\":\"<image> [--method blend|model] [--band 0.12] [--out FILE]\",\"maps\":\"<albedo> [--strength 2] [--out DIR]\",\"score\":\"<image>\",\"spent\":\"\"},\"env\":[\"OPENROUTER_API_KEY\",\"TEXGEN_LEDGER\"],\"output\":\"JSON on stdout\"}")
+    }
+}

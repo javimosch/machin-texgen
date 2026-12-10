@@ -1,0 +1,112 @@
+// PBR maps estimated from the albedo. Planes are f32 in raw memory; every filter wraps, so the maps tile.
+func fget(p, i) (v) { v = peek_f32(p, i * 4) }
+
+func blur(src, w, h, r) (out) {
+    tmp := alloc(w * h * 4)
+    out = alloc(w * h * 4)
+    k := float(2 * r + 1)
+    y := 0
+    for y < h {
+        s := 0.0
+        i := 0 - r
+        for i <= r { s = s + fget(src, y * w + wrap(i, w)) i = i + 1 }
+        x := 0
+        for x < w {
+            poke_f32(tmp, (y * w + x) * 4, s / k)
+            s = s + fget(src, y * w + wrap(x + r + 1, w)) - fget(src, y * w + wrap(x - r, w))
+            x = x + 1
+        }
+        y = y + 1
+    }
+    x := 0
+    for x < w {
+        s := 0.0
+        i := 0 - r
+        for i <= r { s = s + fget(tmp, wrap(i, h) * w + x) i = i + 1 }
+        y := 0
+        for y < h {
+            poke_f32(out, (y * w + x) * 4, s / k)
+            s = s + fget(tmp, wrap(y + r + 1, h) * w + x) - fget(tmp, wrap(y - r, h) * w + x)
+            y = y + 1
+        }
+        x = x + 1
+    }
+    free(tmp)
+}
+
+func gray_set(m, i, v) {
+    n := int(v * 255.0 + 0.5)
+    if n < 0 { n = 0 }
+    if n > 255 { n = 255 }
+    c := 0
+    for c < 3 { poke_u8(m.p, i * 3 + c, n) c = c + 1 }
+}
+
+func make_maps(a, strength, dir) (files) {
+    w := a.w
+    h := a.h
+    n := w * h
+    lum := alloc(n * 4)
+    i := 0
+    for i < n {
+        l := 0.299 * float(peek_u8(a.p, i * 3)) + 0.587 * float(peek_u8(a.p, i * 3 + 1)) + 0.114 * float(peek_u8(a.p, i * 3 + 2))
+        poke_f32(lum, i * 4, l / 255.0)
+        i = i + 1
+    }
+    // height: brightness without its slow changes (so a dark patch is not a hole), lightly smoothed
+    low := blur(blur(lum, w, h, w / 16), w, h, w / 16)
+    fine := blur(lum, w, h, 1 + w / 700)
+    lo := 10.0
+    hi := 0.0 - 10.0
+    hp := alloc(n * 4)
+    i := 0
+    for i < n {
+        v := fget(fine, i) - fget(low, i)
+        poke_f32(hp, i * 4, v)
+        if v < lo { lo = v }
+        if v > hi { hi = v }
+        i = i + 1
+    }
+    height := img_new(w, h)
+    hf := alloc(n * 4)
+    i := 0
+    for i < n {
+        v := (fget(hp, i) - lo) / (hi - lo + 0.0001)
+        poke_f32(hf, i * 4, v)
+        gray_set(height, i, v)
+        i = i + 1
+    }
+    // normal (OpenGL convention, +Y up) from the height gradient
+    normal := img_new(w, h)
+    s := strength * float(w) / 256.0
+    y := 0
+    for y < h {
+        x := 0
+        for x < w {
+            gx := (fget(hf, y * w + wrap(x + 1, w)) - fget(hf, y * w + wrap(x - 1, w))) * s
+            gy := (fget(hf, wrap(y + 1, h) * w + x) - fget(hf, wrap(y - 1, h) * w + x)) * s
+            l := sqrt(gx * gx + gy * gy + 1.0)
+            setpx(normal, x, y, 0, int((0.5 - 0.5 * gx / l) * 255.0 + 0.5))
+            setpx(normal, x, y, 1, int((0.5 + 0.5 * gy / l) * 255.0 + 0.5))
+            setpx(normal, x, y, 2, int((0.5 + 0.5 / l) * 255.0 + 0.5))
+            x = x + 1
+        }
+        y = y + 1
+    }
+    around := blur(hf, w, h, 2 + w / 100)
+    ao := img_new(w, h)
+    rough := img_new(w, h)
+    i := 0
+    for i < n {
+        cav := fget(around, i) - fget(hf, i)
+        if cav < 0.0 { cav = 0.0 }
+        gray_set(ao, i, 1.0 - cav * 2.2)
+        gray_set(rough, i, 0.82 - (fget(hf, i) - 0.5) * 0.35)
+        i = i + 1
+    }
+    img_save(height, dir + "/height.png")
+    img_save(normal, dir + "/normal.png")
+    img_save(ao, dir + "/ao.png")
+    img_save(rough, dir + "/roughness.png")
+    files = []string{dir + "/height.png", dir + "/normal.png", dir + "/ao.png", dir + "/roughness.png"}
+}
