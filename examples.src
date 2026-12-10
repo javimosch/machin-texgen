@@ -1,0 +1,29 @@
+// starter materials carried in the binary (examples/*.mat, none needs a reference image)
+func cmd_examples() {
+    names := example_names()
+    want := positional(1)
+    dir := opt("out", ".")
+    written := []string{}
+    i := 0
+    for i < len(names) {
+        if want == "" || want == names[i] {
+            if want == "" && !flag("all") {
+                written = append(written, names[i])
+            } else {
+                mkdirs(dir)
+                path := dir + "/" + names[i] + ".mat"
+                c, out, e := exec("test -e " + sq(path))
+                if c == 0 && !flag("force") { die(90, "exists", path + " exists already (use --force to overwrite)") }
+                if write_file_bytes(path, bytes(example_text(names[i]))) < 0 { die(90, "permission_denied", "cannot write " + path) }
+                written = append(written, path)
+            }
+        }
+        i = i + 1
+    }
+    if len(written) == 0 { die(80, "invalid_args", "no example called " + want + "; run `texgen examples` for the list") }
+    if want == "" && !flag("all") {
+        println("{\"ok\":true,\"examples\":" + json(written) + ",\"write_one\":\"texgen examples NAME [--out DIR]\",\"write_all\":\"texgen examples --all --out DIR\"}")
+    } else {
+        println("{\"ok\":true,\"written\":" + json(written) + ",\"next\":\"texgen render FILE.mat --out out && texgen view out\"}")
+    }
+}

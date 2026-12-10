@@ -1,0 +1,50 @@
+# dirt path with small pebbles and grass tufts, in the colours of the game's gravel layer (3 m per repeat)
+material stone
+param pebbles 0.3
+param tufts 0.8
+d1 = noise 4 6 0.65
+d2 = noise 40 4 0.65
+dm0 = mix d1 d2 0.3
+dm1 = sub dm0 0.5
+dm2 = mul dm1 1.7
+dm = add dm2 0.5
+dirt = ramp dm #5f573c #786c51 #84775a #8e8062 #988a6a #a69776
+grit = dots 220 0.4 0.5 1
+dirt2 = vary dirt grit 1.0 1.18
+dk = dots 190 0.4 0.3 2
+dirt3 = vary dirt2 dk 1.0 0.72
+# pebbles: a stone layer, kept only where a random value of the stone is under `pebbles`
+s = stones 96 0.55 3
+pick = rand s.id 5
+lim = sub 1 pebbles
+on = step pick lim 1.0
+big = mul s.mask on
+pc = ramp s.id #6d6656 #a69776 #8c8678 #c1b394 #7d6f5c #d6cdb4
+sh = step s.dome 0.1 1.0
+pc2 = vary pc sh 0.55 1.1
+col = over dirt3 pc2 big
+chips = dots 150 0.3 0.1 4
+col2 = over col #cfc4a6 chips
+# grass tufts
+patch = dots 9 0.34 0.75 6
+patch2 = warp patch d2 d1 0.05
+blade = noise 150 3 0.7
+bl = step blade 0.42 0.62
+g0 = mul patch2 bl
+g = mul g0 tufts
+g2 = mul g 2.0
+shade = noise 60 3 0.6
+green = ramp shade #3c4220 #565c2c #6f7236 #8a8448
+col3 = over col2 green g2
+albedo col3
+ph = mul s on
+ph2 = mul ph 0.45
+base = mul dm 0.35
+h0 = add base ph2
+gh = mul grit 0.05
+h1 = add h0 gh
+th = mul g 0.25
+h2 = add h1 th
+height h2
+r = mix 0.93 0.8 big
+rough r

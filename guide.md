@@ -5,6 +5,7 @@ exact maps, seeds and parameters). The usual job: get ONE reference image, then 
 You are the fitting loop: render, LOOK at the PNGs, edit the file, repeat.
 
 ## Commands (each prints one JSON object)
+    texgen examples [NAME|--all] [--out DIR]   working .mat files to start from (no reference needed)
     texgen render FILE.mat --out DIR [--seed N] [--size 1024] [--set name=value]...   albedo/height/normal/ao/roughness.png
     texgen palette IMG [--n 7]        colours of an image, dark to light (for ramps)
     texgen grid IMG --out OUT.png     the image at 2x its size with a line every 64 image pixels, brighter every 256 (to read coordinates)

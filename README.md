@@ -58,6 +58,8 @@ flatter and more regular than the AI references they imitate. **[Website](https:
 
 `install`, `uninstall` and `update` are in releases after v0.1.0; `update` needs `curl`.
 
+The binary carries starter materials (from v0.3.0): `texgen examples` lists them, `texgen examples --all --out mats` writes them.
+
 ## Quick start
 
 Download the static Linux binary (x86_64) from the [releases](https://github.com/javimosch/machin-texgen/releases), or build it:
