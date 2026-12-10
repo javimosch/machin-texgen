@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>texgen: __TITLE__</title>
+<style>
+body{margin:0;overflow:hidden;background:#1b1d22;color:#dde;font:13px system-ui,sans-serif}
+#ui{position:fixed;left:12px;top:12px;background:#000a;padding:12px 14px;border-radius:10px;width:250px}
+button{background:#2b3a55;color:#fff;border:0;border-radius:6px;padding:6px 12px;cursor:pointer}button.on{background:#5a82c8}
+label{display:grid;grid-template-columns:78px 1fr 34px;gap:6px;align-items:center;margin-top:7px}input[type=range]{width:100%}
+#maps{display:flex;gap:4px;margin-top:10px}#maps img{width:46px;height:46px;border-radius:4px}
+</style></head><body>
+<div id="ui"><b>__TITLE__</b><div style="margin:8px 0"><button data-m="sphere">Sphere</button> <button data-m="floor">Floor</button> <button data-m="flat">2D</button></div>
+<div id="sliders"></div><label>light turns<input type="checkbox" id="spin" checked></label><div id="maps"></div><div id="err"></div></div>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+const SRC = {albedo:"__ALBEDO__", height:"__HEIGHT__", normal:"__NORMAL__", ao:"__AO__", roughness:"__ROUGHNESS__"};
+const R = new THREE.WebGLRenderer({antialias:true}); R.setPixelRatio(devicePixelRatio); R.setSize(innerWidth, innerHeight);
+R.toneMapping = THREE.ACESFilmicToneMapping; document.body.appendChild(R.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1b1d22);
+const cam = new THREE.PerspectiveCamera(40, innerWidth/innerHeight, 0.05, 100), orbit = new OrbitControls(cam, R.domElement);
+scene.add(new THREE.HemisphereLight(0xbfd0ff, 0x403428, 0.9));
+const sun = new THREE.DirectionalLight(0xfff0dc, 2.6); scene.add(sun);
+const loader = new THREE.TextureLoader(), tex = {};
+for (const [k, url] of Object.entries(SRC)) {
+  if (!url) continue;
+  const t = tex[k] = loader.load(url); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+  if (k === 'albedo') t.colorSpace = THREE.SRGBColorSpace;
+  const i = document.createElement('img'); i.src = url; i.title = k; document.getElementById('maps').appendChild(i);
+}
+const mat = new THREE.MeshStandardMaterial({map:tex.albedo, normalMap:tex.normal || null, displacementMap:tex.height || null,
+  aoMap:tex.ao || null, roughnessMap:tex.roughness || null, roughness:1, metalness:0});
+const sphere = new THREE.Mesh(new THREE.SphereGeometry(1, 384, 192), mat);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(6, 6, 512, 512), mat); floor.rotation.x = -Math.PI/2;
+const flat = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshBasicMaterial({map:tex.albedo, toneMapped:false})); flat.rotation.x = -Math.PI/2;
+scene.add(sphere, floor, flat);
+const val = {normal:1, height:0.03, ao:0.8, roughness:1, repeat:3};
+const range = {normal:[0,3], height:[0,0.12], ao:[0,2], roughness:[0,1.4], repeat:[1,8]};
+let mode = 'sphere';
+function apply() {
+  mat.normalScale.set(val.normal, val.normal); mat.aoMapIntensity = val.ao; mat.roughness = val.roughness;
+  mat.displacementScale = val.height; mat.displacementBias = -val.height/2;
+  const x = mode === 'sphere' ? val.repeat : val.repeat, y = mode === 'sphere' ? val.repeat/2 : val.repeat;
+  for (const t of Object.values(tex)) t.repeat.set(x, y);
+}
+for (const k in val) {
+  const l = document.createElement('label'); const [a, b] = range[k];
+  l.innerHTML = `${k}<input type="range" min="${a}" max="${b}" step="${k === 'repeat' ? 1 : (b-a)/200}" value="${val[k]}"><span>${val[k]}</span>`;
+  l.querySelector('input').oninput = e => { val[k] = +e.target.value; l.querySelector('span').textContent = +val[k].toFixed(3); apply(); };
+  document.getElementById('sliders').appendChild(l);
+}
+function show(m) {
+  mode = m; sphere.visible = m === 'sphere'; floor.visible = m === 'floor'; flat.visible = m === 'flat';
+  cam.position.set(...(m === 'sphere' ? [0, 0.4, 3.4] : m === 'floor' ? [0, 1.4, 3.2] : [0, 8.6, 0.001]));
+  orbit.target.set(0, 0, 0); orbit.update(); apply();
+  for (const b of document.querySelectorAll('button')) b.classList.toggle('on', b.dataset.m === m);
+}
+for (const b of document.querySelectorAll('button')) b.onclick = () => show(b.dataset.m);
+show(['floor','flat'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'sphere');
+addEventListener('resize', () => { cam.aspect = innerWidth/innerHeight; cam.updateProjectionMatrix(); R.setSize(innerWidth, innerHeight); });
+let a = 0.8;
+R.setAnimationLoop(() => { if (document.getElementById('spin').checked) a += 0.004; sun.position.set(Math.cos(a)*3, 2.2, Math.sin(a)*3); R.render(scene, cam); });
+</script></body></html>

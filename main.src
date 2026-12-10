@@ -176,11 +176,13 @@ func main() {
         cmd_seam()
     } else if cmd == "maps" {
         cmd_maps()
+    } else if cmd == "view" {
+        cmd_view()
     } else if cmd == "score" {
         println("{\"ok\":true,\"seam\":" + score_json(img_load(positional(1))) + "}")
     } else if cmd == "spent" {
         println("{\"ok\":true,\"spent_usd\":" + str(spent()) + ",\"ledger\":" + json(ledger_path()) + "}")
     } else {
-        println("{\"tool\":\"texgen\",\"version\":\"0.0.1\",\"commands\":{\"gen\":\"<subject> [--size M] [--model openai/gpt-image-2|google/gemini-nano-banana-3] [--quality low] [--res 1K] [--out DIR] [--max-usd 1.0]\",\"seam\":\"<image> [--method blend|model] [--band 0.12] [--out FILE]\",\"maps\":\"<albedo> [--strength 2] [--out DIR]\",\"score\":\"<image>\",\"spent\":\"\"},\"env\":[\"OPENROUTER_API_KEY\",\"TEXGEN_LEDGER\"],\"output\":\"JSON on stdout\"}")
+        println("{\"tool\":\"texgen\",\"version\":\"0.0.1\",\"commands\":{\"gen\":\"<subject> [--size M] [--model openai/gpt-image-2|google/gemini-nano-banana-3] [--quality low] [--res 1K] [--out DIR] [--max-usd 1.0]\",\"seam\":\"<image> [--method blend|model] [--band 0.12] [--out FILE]\",\"maps\":\"<albedo> [--strength 2] [--out DIR]\",\"view\":\"<dir> [--albedo FILE] [--out FILE] [--strength 2]\",\"score\":\"<image>\",\"spent\":\"\"},\"env\":[\"OPENROUTER_API_KEY\",\"TEXGEN_LEDGER\"],\"output\":\"JSON on stdout\"}")
     }
 }

@@ -1,0 +1,36 @@
+func data_uri(path) (u) {
+    u = ""
+    b := read_file_bytes(path)
+    if len(b) > 0 { u = "data:image/png;base64," + base64_encode_bytes(b) }
+}
+
+// a self-contained page: the maps are inlined, only three.js comes from a CDN
+func cmd_view() {
+    dir := positional(1)
+    if dir == "" { fail("usage: texgen view <dir> [--albedo FILE] [--out FILE] [--open 1]") }
+    albedo := opt("albedo", "")
+    if albedo == "" {
+        names := []string{"albedo-seamless.png", "blend.png", "albedo.png"}
+        i := 0
+        for i < len(names) {
+            if albedo == "" && len(read_file_bytes(dir + "/" + names[i])) > 0 { albedo = dir + "/" + names[i] }
+            i = i + 1
+        }
+    }
+    if albedo == "" { fail("no albedo in " + dir + " (use --albedo FILE)") }
+    a := data_uri(albedo)
+    if a == "" { fail("cannot read " + albedo) }
+    // maps made from an older albedo would be misleading, so they are made again here
+    mkdir(dir + "/maps")
+    make_maps(img_load(albedo), num(opt("strength", "2")), dir + "/maps")
+    html := view_template()
+    html = replace(html, "__TITLE__", replace(replace(albedo, "<", ""), ">", ""))
+    html = replace(html, "__ALBEDO__", a)
+    html = replace(html, "__HEIGHT__", data_uri(dir + "/maps/height.png"))
+    html = replace(html, "__NORMAL__", data_uri(dir + "/maps/normal.png"))
+    html = replace(html, "__AO__", data_uri(dir + "/maps/ao.png"))
+    html = replace(html, "__ROUGHNESS__", data_uri(dir + "/maps/roughness.png"))
+    out := opt("out", dir + "/view.html")
+    if write_file_bytes(out, bytes(html)) < 0 { fail("cannot write " + out) }
+    println("{\"ok\":true,\"page\":" + json(out) + ",\"albedo\":" + json(albedo) + ",\"maps\":" + json(dir + "/maps") + "}")
+}

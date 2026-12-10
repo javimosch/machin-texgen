@@ -8,6 +8,7 @@ Agent-first CLI for tiling PBR textures: an image model (OpenRouter) paints the 
     ./texgen gen "grey and brown river gravel" --size 2 --out out/gravel
     ./texgen seam out/gravel/albedo.png          # free local blend; writes a 2x2 preview
     ./texgen maps out/gravel/albedo-seamless.png --out out/gravel   # height, normal, ao, roughness
+    ./texgen view out/gravel     # writes out/gravel/view.html: sphere, floor and 2D (three.js from a CDN)
 
 Every command prints one JSON object. Spend is added to `~/.texgen-ledger` (`TEXGEN_LEDGER`); `gen` stops at `--max-usd` (default 1).
 Put a limit on the key too.
@@ -25,4 +26,4 @@ Put a limit on the key too.
 - The seam score (1.0 = wrap edge like any other column) is a hint only: look at the 2x2 preview.
 - Maps are estimates from brightness, not scans.
 
-Not done: 3D viewer, 2K/4K, JPEG replies beyond what stb reads, other aspect ratios.
+Not done: 2K/4K, JPEG replies beyond what stb reads, other aspect ratios.
