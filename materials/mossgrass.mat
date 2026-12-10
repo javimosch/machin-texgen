@@ -1,6 +1,6 @@
 # mossy grass: moss cushions with grass tufts, each skinned from the reference
 material stone
-param tufts 0.42
+param tufts 0.55
 param cushions 0.45
 param size 18
 # cushions: two overlapping layers so no bare gaps show
@@ -30,40 +30,43 @@ kmv = vary km kd 0.82 1.1
 ke = step k.dome 0.05 0.45
 kk = mul ke kon
 col = over col kmv kk
-# grass tufts
-t = stones 10 0.8 3
-pick = rand t.id 9
-lim = sub 1 tufts
-on = step pick lim 1.0
-grass = skin t materials/refs/mossgrass.jpg 641 159 120 120 0 265 387 130 130 0 424 95 110 110 0 684 360 110 110 0 583 244 112 112 0 154 466 100 100 0 461 769 120 120 0 95 843 112 112 0 264 610 120 120 0
-fade = step t.dome 0.0 0.55
-tm = mul fade on
-col2 = over col grass tm
-# second, smaller tufts and weeds
-t2 = stones 22 0.8 7
-p2 = rand t2.id 4
-on2 = step p2 lim 1.0
-small = skin t2 materials/refs/mossgrass.jpg 641 159 90 90 0 424 95 84 84 0 461 769 90 90 0 540 590 60 60 0 745 468 56 56 0
-f2 = step t2.dome 0.1 0.8
-m2 = mul f2 on2
-col3 = over col2 small m2
-yn = noise 4 4 0.6
-ym = step yn 0.4 0.75
-yellow = vary col3 ym 1.08 0.96
-albedo yellow
-# height: cushions, grain, and raised tufts with blade-like noise
+# grass tufts: real blades, a shadow under each tuft, lit from the top left
+bt = blades 9 65 0.44 0.045 tufts 3
+sm = blades 19 16 0.45 0.07 tufts 7
+lv = blades 26 6 0.22 0.2 0.45 12
+under_t = stones 8 0.7 3
+shadow = step under_t.dome 0.0 0.9
+sh = mul shadow 0.5
+col = vary col sh 1.0 0.7
+cl1 = ramp bt.id #3b4f1d #536b2c #69803f #7c8c51 #948f5c #475e22
+cl1u = vary cl1 bt.u 0.68 1.14
+rib = step bt.v 0.35 0.65
+cl1v = vary cl1u rib 0.92 1.1
+cl2 = ramp sm.id #344414 #4a5c22 #607236 #7c8650
+cl2u = vary cl2 sm.u 0.65 1.15
+cl3 = ramp lv.id #475a22 #627434 #7e9048
+cl3u = vary cl3 lv.v 0.85 1.15
+col2 = over col cl3u lv.mask
+col3 = over col2 cl2u sm.mask
+col4 = over col3 cl1v bt.mask
+ym = noise 4 4 0.6
+ys = step ym 0.4 0.75
+albedo_c = vary col4 ys 1.06 0.95
+albedo albedo_c
+# height: a low moss carpet and cushions, the blades standing over it
 fine = noise 150 3 0.7
-blade = noise 70 3 0.7
-bs = step blade 0.35 0.7
-tuft = mul tm bs
-tuft2 = mul tuft 0.35
-moss = mul cw 0.5
-g = mul fine 0.18
+moss = mul cw 0.3
+g = mul fine 0.12
 h0 = add moss g
-h1 = add h0 tuft2
 kh = mul k.dome kk
 kh2 = mul kh 0.3
-h = add h1 kh2
+h1 = add h0 kh2
+a1 = mul bt 0.75
+a2 = mul sm 0.5
+a3 = mul lv 0.4
+b1 = max a1 a2
+b2 = max b1 a3
+h = add h1 b2
 height h
 rg = mix 0.92 0.92 fine
 rough rg

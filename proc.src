@@ -449,6 +449,75 @@ func chips(x, name, src, depth, freq, salt) {
     free(n)
 }
 
+// tufts of curved tapered strokes (grass, needles; short and wide for leaves). One tuft per grid cell with probability `chance`,
+// `count` blades each, `long` and `wide` in cell units. The higher blade wins; X.u runs root to tip, X.v across.
+func blades(x, name, grid, count, long, wide, chance, salt) {
+    hf := plane(x.n)
+    id := plane(x.n)
+    mask := plane(x.n)
+    bu := plane(x.n)
+    bv := plane(x.n)
+    cellpx := float(x.w) / float(grid)
+    cell := 0
+    for cell < grid * grid {
+        kx := cell % grid
+        ky := cell / grid
+        if hash(kx, ky, salt) < chance {
+            ox := (float(kx) + hash(kx, ky, salt + 1)) * cellpx
+            oy := (float(ky) + hash(kx, ky, salt + 2)) * cellpx
+            b := 0
+            for b < count {
+                key := cell * 211 + b
+                ang := hash(key, 1, salt) * 6.2831853
+                bend := (hash(key, 2, salt) - 0.5) * 2.6
+                len_px := long * cellpx * (0.45 + 0.75 * hash(key, 3, salt))
+                half := wide * cellpx * 0.5 * (0.7 + 0.6 * hash(key, 4, salt))
+                top := 0.45 + 0.55 * hash(key, 5, salt)
+                tag := hash(key, 6, salt)
+                // roots spread over the middle of the tuft, so it is a clump and not a star
+                px_ := ox + (hash(key, 7, salt) - 0.5) * long * cellpx * 0.9
+                py_ := oy + (hash(key, 8, salt) - 0.5) * long * cellpx * 0.9
+                steps := int(len_px) + 1
+                q := 0
+                for q < steps {
+                    t := float(q) / float(steps)
+                    heading := ang + bend * t
+                    dx := sin(heading + 1.5707963)
+                    dy := sin(heading)
+                    px_ = px_ + dx * len_px / float(steps)
+                    py_ = py_ + dy * len_px / float(steps)
+                    r := half * (1.0 - t * t)
+                    side := 0 - int(r) - 1
+                    for side <= int(r) + 1 {
+                        off := float(side)
+                        if abs(off) <= r {
+                            at := wrap(int(floor(py_ + dx * off)), x.w) * x.w + wrap(int(floor(px_ - dy * off)), x.w)
+                            across := 0.5 + off / (2.0 * r + 0.001)
+                            z := top * (0.35 + 0.65 * sin(t * 2.2)) * (1.0 - 0.25 * abs(across - 0.5))
+                            if z > fget(hf, at) {
+                                poke_f32(hf, at * 4, z)
+                                poke_f32(id, at * 4, tag)
+                                poke_f32(mask, at * 4, 1.0)
+                                poke_f32(bu, at * 4, t)
+                                poke_f32(bv, at * 4, across)
+                            }
+                        }
+                        side = side + 1
+                    }
+                    q = q + 1
+                }
+                b = b + 1
+            }
+        }
+        cell = cell + 1
+    }
+    x.f[name] = hf
+    x.f[name + ".id"] = id
+    x.f[name + ".mask"] = mask
+    x.f[name + ".u"] = bu
+    x.f[name + ".v"] = bv
+}
+
 // colour each piece or stone from a patch of the reference image: patches are "cx cy length width degrees" in its pixels
 func skin(x, name, src, path, spots) {
     if !has(x.f, src + ".u") { fail("skin needs stones, bricks or herringbone: " + src) }
@@ -559,6 +628,9 @@ func eval(x, name, t, line) {
     } else if op == "dots" {
         need(t, 5, line)
         dots(x, name, int(numarg(x, t[1])), numarg(x, t[2]), numarg(x, t[3]), x.seed * 61 + int(numarg(x, t[4])) * 7717)
+    } else if op == "blades" {
+        need(t, 7, line)
+        blades(x, name, int(numarg(x, t[1])), int(numarg(x, t[2])), numarg(x, t[3]), numarg(x, t[4]), numarg(x, t[5]), x.seed * 73 + int(numarg(x, t[6])) * 6997)
     } else if op == "chips" {
         need(t, 4, line)
         chips(x, name, t[1], numarg(x, t[2]), int(numarg(x, t[3])), x.seed * 67 + namesalt(name))
