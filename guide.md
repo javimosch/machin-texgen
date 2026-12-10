@@ -62,3 +62,13 @@ Colour:
 3. Add colour (`palette`, then `skin` for real surface detail; `grid` to read patch coordinates).
 4. Add wear last and lightly: dots and noise are easy to overdo.
 5. Check seeds 1..3 and any param you expose. Tiling is automatic.
+
+## Details that matter
+- `warp`: a pixel is read from `(WX - 0.5) * amount` across and `(WY - 0.5) * amount` down (in texture widths). A number works as a field.
+- `.u` runs along a brick/plank from 0 to 1, `.v` across it; on bricks `.v` is 0 at the top. On stones both span the stone.
+- `skin`: `length` goes along `.u`, `width` along `.v`, `degrees` turns the patch clockwise from "length points right". Patches are picked
+  at random per piece and mirrored half the time; repeat a patch in the list to make it more frequent.
+- Math ops do not clamp: `sub` can go negative, and only `ramp`, `over`, `step` and the written images clamp to 0..1.
+- `rough NAME` is the roughness map (0 mirror, 1 matt). `material` picks the default roughness, bump strength and preview settings.
+- `seam` in the output: the wrap edge against ordinary columns; about 1 is clean. Rendered files tile by construction.
+- Straight columns (stacked bond) are not built in: `bricks` is always running bond and `rows` must be even (so the offset wraps).
