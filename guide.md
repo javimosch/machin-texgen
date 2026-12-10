@@ -19,7 +19,8 @@ Required: `albedo NAME`, `height NAME`. Optional: `rough NAME`, `material stone|
 
 Layouts (X also gives X.id, a random value per piece; X.mask; X.u X.v, position inside the piece):
     X = stones grid radius salt          one rounded stone per grid cell (radius ~0.6-0.8 cell units); also X.dome (round profile)
-    X = bricks cols rows gap bevel       running bond; gap and bevel in brick heights; rows even
+    X = bricks cols rows gap bevel [shift]   gap and bevel in brick heights; each row moves by `shift` of a brick
+                                         (default 0.5 running bond, 0 straight columns); rows*shift must be whole
     X = herringbone planks length gap bevel   at 45 degrees; widths: planks = how many across, a multiple of length
     X = top A B                          two stone layers, the higher wins (keeps id/mask/dome/u/v)
     X = scale A factor                   lower a stone layer, keeping its id/mask/dome/u/v
@@ -71,4 +72,3 @@ Colour:
 - Math ops do not clamp: `sub` can go negative, and only `ramp`, `over`, `step` and the written images clamp to 0..1.
 - `rough NAME` is the roughness map (0 mirror, 1 matt). `material` picks the default roughness, bump strength and preview settings.
 - `seam` in the output: the wrap edge against ordinary columns; about 1 is clean. Rendered files tile by construction.
-- Straight columns (stacked bond) are not built in: `bricks` is always running bond and `rows` must be even (so the offset wraps).

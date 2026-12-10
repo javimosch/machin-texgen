@@ -224,16 +224,18 @@ func pieces(x, name) (pl) {
     x.f[name + ".edge"] = pl[5]
 }
 
-// running bond; gap and bevel are fractions of a brick's height; rows must be even to tile
-func bricks(x, name, cols, rows, gap, bevel) {
-    if rows % 2 != 0 { fail("bricks: rows must be even") }
+// gap and bevel are fractions of a brick's height; shift moves each row by that part of a brick (0 straight columns, 0.5 running bond)
+func bricks(x, name, cols, rows, gap, bevel, shift) {
+    turns := float(rows) * shift
+    if abs(turns - floor(turns + 0.5)) > 0.001 { fail("bricks: rows times shift must be a whole number, or the texture will not tile (rows " + str(rows) + ", shift " + str(shift) + ")") }
     pl := pieces(x, name)
     ratio := float(rows) / float(cols)
     i := 0
     for i < x.n {
         gy := float(i / x.w) / float(x.w) * float(rows)
         row := int(floor(gy))
-        gx := float(i % x.w) / float(x.w) * float(cols) + 0.5 * float(row % 2)
+        moved := float(row) * shift
+        gx := float(i % x.w) / float(x.w) * float(cols) + moved - floor(moved)
         col := int(floor(gx))
         piece(x, name, pl, i, (gx - float(col)) * ratio, gy - float(row), ratio, 1.0, gap, bevel, wrap(col, cols), row)
         i = i + 1
@@ -496,8 +498,9 @@ func eval(x, name, t, line) {
         need(t, 4, line)
         stones(x, name, int(numarg(x, t[1])), numarg(x, t[2]), x.seed * 101 + int(numarg(x, t[3])) * 9973)
     } else if op == "bricks" {
-        need(t, 5, line)
-        bricks(x, name, int(numarg(x, t[1])), int(numarg(x, t[2])), numarg(x, t[3]), numarg(x, t[4]))
+        shift := 0.5
+        if len(t) == 6 { shift = numarg(x, t[5]) } else { need(t, 5, line) }
+        bricks(x, name, int(numarg(x, t[1])), int(numarg(x, t[2])), numarg(x, t[3]), numarg(x, t[4]), shift)
     } else if op == "herringbone" {
         need(t, 5, line)
         herringbone(x, name, int(numarg(x, t[1])), int(numarg(x, t[2])), numarg(x, t[3]), numarg(x, t[4]))
