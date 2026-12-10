@@ -26,6 +26,8 @@ Layouts (X also gives X.id, a random value per piece; X.mask; X.u X.v, position 
     X = scale A factor                   lower a stone layer, keeping its id/mask/dome/u/v
     X = blades grid count long wide chance salt   tufts of curved tapered strokes (grass; short + wide = leaves). long/wide in
                                          cell units. X = height, X.mask, X.id per blade, X.u root to tip, X.v across
+    X = scatter leaf|twig grid chance long wide salt   strewn leaves or bent twigs, randomly turned and stacked; long/wide in cell
+                                         units (twig: wide = thickness). X = height, X.mask, X.id, X.u X.v, X.rib (leaf veins)
     X = chips A depth freq               bites out of brick/plank edges (depth ~0.1-0.4)
     X = warp A WX WY amount              displace by two noise fields (amount in texture widths, ~0.01)
 Fields:

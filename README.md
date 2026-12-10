@@ -19,6 +19,7 @@ flatter and more regular than the AI references they imitate. **[Website](https:
 - **Multi-material blending.** `include` brings another material in as a layer, with its colour, height and roughness.
 - **Height blend.** `heightblend` shows the upper layer only where it stands above the lower one, so stones poke through grass.
 - **Layouts:** bricks (running or stacked bond), herringbone, stones, grass blades, with chips, speckles, warp and noise.
+- **Scatter:** strew leaves (with midrib and veins) and bent, branching twigs, each turned and stacked at its own height.
 - **Image-guided detail:** `skin` colours each brick, plank or stone from a patch of a reference image.
 - **PBR maps from a real height field:** albedo, height, normal, ambient occlusion, roughness.
 - **Seeds and parameters** for free variations; every output tiles.
@@ -37,6 +38,11 @@ flatter and more regular than the AI references they imitate. **[Website](https:
     height m.height
 
 (`materials/grass_gravel.mat` is the full version; `include` paths are relative to where texgen runs.)
+
+![Autumn leaf litter with twigs: flat and on a sphere](docs/litter.jpg)
+
+    new = scatter leaf 8 0.9 1.15 0.62 4      # grid, chance, length, width, salt
+    tw = scatter twig 6 0.6 1.4 0.07 3        # grid, chance, length, thickness, salt
 
 ## Quick start
 

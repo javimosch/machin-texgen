@@ -518,6 +518,147 @@ func blades(x, name, grid, count, long, wide, chance, salt) {
     x.f[name + ".v"] = bv
 }
 
+// one capsule (a twig segment) from (ax, ay) to (bx, by) in pixels, radius ra to rb; u runs from ua to ub along it
+func stick(x, out, ax, ay, bx, by, ra, rb, z, tag, ua, ub) {
+    reach := ra
+    if rb > reach { reach = rb }
+    lx := ax
+    if bx < lx { lx = bx }
+    hx := ax
+    if bx > hx { hx = bx }
+    ly := ay
+    if by < ly { ly = by }
+    hy := ay
+    if by > hy { hy = by }
+    sx := bx - ax
+    sy := by - ay
+    len2 := sx * sx + sy * sy + 0.0001
+    yy := int(floor(ly - reach))
+    for yy <= int(floor(hy + reach)) + 1 {
+        xx := int(floor(lx - reach))
+        for xx <= int(floor(hx + reach)) + 1 {
+            along := ((float(xx) - ax) * sx + (float(yy) - ay) * sy) / len2
+            if along < 0.0 { along = 0.0 }
+            if along > 1.0 { along = 1.0 }
+            ex := float(xx) - ax - sx * along
+            ey := float(yy) - ay - sy * along
+            rad := ra + (rb - ra) * along
+            d2 := ex * ex + ey * ey
+            if d2 < rad * rad {
+                at := wrap(yy, x.w) * x.w + wrap(xx, x.w)
+                round := sqrt(1.0 - d2 / (rad * rad))
+                zz := z * (0.55 + 0.45 * round)
+                if zz > fget(out[0], at) {
+                    poke_f32(out[0], at * 4, zz)
+                    poke_f32(out[1], at * 4, tag)
+                    poke_f32(out[2], at * 4, 1.0)
+                    poke_f32(out[3], at * 4, ua + (ub - ua) * along)
+                    poke_f32(out[4], at * 4, 0.5 + (ex * sy - ey * sx) / (sqrt(len2) * rad * 2.0))
+                    poke_f32(out[5], at * 4, round)
+                }
+            }
+            xx = xx + 1
+        }
+        yy = yy + 1
+    }
+}
+
+// one leaf centred on (cx, cy), `ln` by `wd` pixels, turned by `turn`; out[5] is the midrib and veins
+func leaf(x, out, cx, cy, ln, wd, turn, z, tag, curl) {
+    ca := sin(turn + 1.5707963)
+    sa := sin(turn)
+    reach := int(ln * 0.5 + wd * 0.5) + 2
+    yy := 0 - reach
+    for yy <= reach {
+        xx := 0 - reach
+        for xx <= reach {
+            lu := (float(xx) * ca + float(yy) * sa) / ln + 0.5
+            if lu > 0.0 && lu < 1.0 {
+                belly := sin(lu * 3.14159265)
+                // the blade is bent sideways by `curl`, narrow at the tip, with a toothed edge
+                lv := (float(yy) * ca - float(xx) * sa) - curl * wd * (belly - 0.6)
+                half := wd * 0.5 * sqrt(belly) * (1.15 - 0.5 * lu) * (1.0 + 0.06 * sin(lu * 55.0))
+                if abs(lv) < half {
+                    at := wrap(int(floor(cy)) + yy, x.w) * x.w + wrap(int(floor(cx)) + xx, x.w)
+                    side := lv / (half + 0.001)
+                    zz := z * (0.8 + 0.2 * (1.0 - side * side)) + 0.08 * z * (side * side) * lu
+                    if zz > fget(out[0], at) {
+                        poke_f32(out[0], at * 4, zz)
+                        poke_f32(out[1], at * 4, tag)
+                        poke_f32(out[2], at * 4, 1.0)
+                        poke_f32(out[3], at * 4, lu)
+                        poke_f32(out[4], at * 4, 0.5 + side * 0.5)
+                        vein := 0.0
+                        if abs(lv) < wd * 0.025 * (1.3 - lu) {
+                            vein = 1.0
+                        } else {
+                            phase := lu * 7.0 - abs(side) * 1.6
+                            if abs(phase - floor(phase) - 0.5) < 0.06 { vein = 0.55 * (1.0 - abs(side)) }
+                        }
+                        poke_f32(out[5], at * 4, vein)
+                    }
+                }
+            }
+            xx = xx + 1
+        }
+        yy = yy + 1
+    }
+}
+
+// leaves or twigs strewn over the square: one try per grid cell with probability `chance`; `long` and `wide` in cell units
+func scatter(x, name, kind, grid, chance, long, wide, salt) {
+    if kind != "leaf" && kind != "twig" { fail("scatter: the kind must be leaf or twig, got " + kind) }
+    out := []int{plane(x.n), plane(x.n), plane(x.n), plane(x.n), plane(x.n), plane(x.n)}
+    cellpx := float(x.w) / float(grid)
+    cell := 0
+    for cell < grid * grid {
+        kx := cell % grid
+        ky := cell / grid
+        if hash(kx, ky, salt) < chance {
+            cx := (float(kx) + hash(kx, ky, salt + 1)) * cellpx
+            cy := (float(ky) + hash(kx, ky, salt + 2)) * cellpx
+            turn := hash(kx, ky, salt + 3) * 6.2831853
+            size := 0.65 + 0.7 * hash(kx, ky, salt + 4)
+            z := 0.45 + 0.55 * hash(kx, ky, salt + 5)
+            tag := hash(kx, ky, salt + 6)
+            bow := hash(kx, ky, salt + 7) - 0.5
+            ln := long * cellpx * size
+            wd := wide * cellpx * size
+            if kind == "leaf" {
+                leaf(x, out, cx, cy, ln, wd, turn, z, tag, bow * 0.7)
+            } else {
+                // a bent stem in three parts with two side shoots
+                px0 := cx - sin(turn + 1.5707963) * ln * 0.5
+                py0 := cy - sin(turn) * ln * 0.5
+                head := turn - bow
+                part := 0
+                for part < 3 {
+                    px1 := px0 + sin(head + 1.5707963) * ln / 3.0
+                    py1 := py0 + sin(head) * ln / 3.0
+                    thick := wd * 0.5 * (1.0 - 0.22 * float(part))
+                    stick(x, out, px0, py0, px1, py1, thick, thick * 0.8, z, tag, float(part) / 3.0, float(part + 1) / 3.0)
+                    if part > 0 {
+                        way := head + (hash(kx, ky, salt + 8 + part) - 0.5) * 2.4
+                        far := ln * (0.12 + 0.18 * hash(kx, ky, salt + 11 + part))
+                        stick(x, out, px0, py0, px0 + sin(way + 1.5707963) * far, py0 + sin(way) * far, thick * 0.6, thick * 0.25, z * 0.95, tag, 0.0, 1.0)
+                    }
+                    px0 = px1
+                    py0 = py1
+                    head = head + (hash(kx, ky, salt + 20 + part) - 0.5) * 0.9
+                    part = part + 1
+                }
+            }
+        }
+        cell = cell + 1
+    }
+    x.f[name] = out[0]
+    x.f[name + ".id"] = out[1]
+    x.f[name + ".mask"] = out[2]
+    x.f[name + ".u"] = out[3]
+    x.f[name + ".v"] = out[4]
+    x.f[name + ".rib"] = out[5]
+}
+
 // colour each piece or stone from a patch of the reference image: patches are "cx cy length width degrees" in its pixels
 func skin(x, name, src, path, spots) {
     if !has(x.f, src + ".u") { fail("skin needs stones, bricks or herringbone: " + src) }
@@ -631,6 +772,9 @@ func eval(x, name, t, line) {
     } else if op == "blades" {
         need(t, 7, line)
         blades(x, name, int(numarg(x, t[1])), int(numarg(x, t[2])), numarg(x, t[3]), numarg(x, t[4]), numarg(x, t[5]), x.seed * 73 + int(numarg(x, t[6])) * 6997)
+    } else if op == "scatter" {
+        need(t, 7, line)
+        scatter(x, name, t[1], int(numarg(x, t[2])), numarg(x, t[3]), numarg(x, t[4]), numarg(x, t[5]), x.seed * 79 + int(numarg(x, t[6])) * 5779)
     } else if op == "heightblend" {
         // X = heightblend LOW TOP soft: X is 1 where TOP stands above LOW (use it as the mask), X.height the combined height
         need(t, 4, line)
