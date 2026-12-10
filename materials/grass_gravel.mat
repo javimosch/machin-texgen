@@ -1,0 +1,18 @@
+# grass and moss creeping over river gravel: two materials included as layers and blended by height
+material stone
+param cover 0.5
+g = include materials/gravel.mat
+v = include materials/mossgrass.mat tufts=0.7
+# where the plants are: big patches, raising or sinking the plant layer before the height test
+patch = noise 3 6 0.6
+p0 = sub patch 0.5
+p1 = mul p0 3.5
+lift = sub cover 0.5
+p2 = add p1 lift
+top = add v.height p2
+m = heightblend g.height top 0.2
+col = over g v m
+albedo col
+height m.height
+r = mix g.rough v.rough m
+rough r

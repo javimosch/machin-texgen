@@ -631,6 +631,25 @@ func eval(x, name, t, line) {
     } else if op == "blades" {
         need(t, 7, line)
         blades(x, name, int(numarg(x, t[1])), int(numarg(x, t[2])), numarg(x, t[3]), numarg(x, t[4]), numarg(x, t[5]), x.seed * 73 + int(numarg(x, t[6])) * 6997)
+    } else if op == "heightblend" {
+        // X = heightblend LOW TOP soft: X is 1 where TOP stands above LOW (use it as the mask), X.height the combined height
+        need(t, 4, line)
+        low := field(x, t[1])
+        high := field(x, t[2])
+        soft := numarg(x, t[3])
+        mask := plane(x.n)
+        both := plane(x.n)
+        i := 0
+        for i < x.n {
+            lo := fget(low, i)
+            hi := fget(high, i)
+            shows := smooth((hi - lo) / (soft + 0.0001) + 0.5)
+            poke_f32(mask, i * 4, shows)
+            poke_f32(both, i * 4, lo + (hi - lo) * shows)
+            i = i + 1
+        }
+        x.f[name] = mask
+        x.f[name + ".height"] = both
     } else if op == "chips" {
         need(t, 4, line)
         chips(x, name, t[1], numarg(x, t[2]), int(numarg(x, t[3])), x.seed * 67 + namesalt(name))
@@ -745,25 +764,19 @@ func eval(x, name, t, line) {
     }
 }
 
-func cmd_render() {
-    path := positional(1)
+// what a .mat file names as its results
+type Result struct {
+    albedo string
+    height string
+    rough string
+    material string
+}
+
+// evaluates one file into x; `set` wins over the file's param lines
+func run_file(x, path, set, depth) (r) {
+    if depth > 4 { fail("include: files include each other too deeply at " + path) }
     src := bytes_str(read_file_bytes(path))
-    if src == "" { fail("usage: texgen render <file.mat> [--out DIR] [--seed N] [--size 1024] [--set name=value]") }
-    t0 := now_ms()
-    w := int(num(opt("size", "1024")))
-    x := Ctx{w * w, w, int(num(opt("seed", "1"))), make(map[string]int), make(map[string]int), make(map[string]string)}
-    // --set may be repeated and wins over the file's param lines
-    set := make(map[string]string)
-    a := args()
-    i := 1
-    for i < len(a) - 1 {
-        if a[i] == "--set" {
-            kv := split(a[i + 1], "=")
-            if len(kv) != 2 { fail("--set takes name=value") }
-            set[kv[0]] = kv[1]
-        }
-        i = i + 1
-    }
+    if src == "" { fail("cannot read material: " + path) }
     albedo := ""
     height := ""
     rough := ""
@@ -790,6 +803,8 @@ func cmd_render() {
             rough = t[1]
         } else if t[0] == "material" {
             mname = t[1]
+        } else if len(t) > 3 && t[1] == "=" && t[2] == "include" {
+            include(x, t[0], t, depth)
         } else if len(t) > 2 && t[1] == "=" {
             rest := []string{}
             k = 2
@@ -803,7 +818,57 @@ func cmd_render() {
         }
         l = l + 1
     }
-    if albedo == "" || height == "" { fail("the file needs an `albedo NAME` and a `height NAME` line") }
+    if albedo == "" || height == "" { fail(path + " needs an `albedo NAME` and a `height NAME` line") }
+    r = Result{albedo, height, rough, mname}
+}
+
+// NAME = include other.mat [param=value ...]: NAME is its colour, NAME.height and NAME.rough its other maps
+func include(x, name, t, depth) {
+    inner := Ctx{x.n, x.w, x.seed, make(map[string]int), make(map[string]int), make(map[string]string)}
+    set := make(map[string]string)
+    k := 4
+    for k < len(t) {
+        kv := split(t[k], "=")
+        if len(kv) != 2 { fail("include takes param=value after the file, got: " + t[k]) }
+        v := kv[1]
+        if has(x.p, v) { v = x.p[v] }
+        set[kv[0]] = v
+        k = k + 1
+    }
+    r := run_file(inner, t[3], set, depth + 1)
+    x.c[name] = colour(inner, r.albedo)
+    x.f[name + ".height"] = field(inner, r.height)
+    if r.rough != "" {
+        x.f[name + ".rough"] = field(inner, r.rough)
+    } else {
+        m := material(r.material)
+        x.f[name + ".rough"] = fill(x.n, m.rough)
+    }
+}
+
+func cmd_render() {
+    path := positional(1)
+    if path == "" { fail("usage: texgen render <file.mat> [--out DIR] [--seed N] [--size 1024] [--set name=value]") }
+    t0 := now_ms()
+    w := int(num(opt("size", "1024")))
+    x := Ctx{w * w, w, int(num(opt("seed", "1"))), make(map[string]int), make(map[string]int), make(map[string]string)}
+    // --set may be repeated and wins over the file's param lines
+    set := make(map[string]string)
+    a := args()
+    i := 1
+    for i < len(a) - 1 {
+        if a[i] == "--set" {
+            kv := split(a[i + 1], "=")
+            if len(kv) != 2 { fail("--set takes name=value") }
+            set[kv[0]] = kv[1]
+        }
+        i = i + 1
+    }
+    out := run_file(x, path, set, 0)
+    albedo := out.albedo
+    height := out.height
+    rough := out.rough
+    mname := out.material
     mat := material(mname)
     dir := opt("out", replace(path, ".mat", ""))
     mkdirs(dir)

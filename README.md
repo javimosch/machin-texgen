@@ -2,7 +2,8 @@
 
 # machin-texgen
 
-Tiling PBR textures from a text file an agent can write. An image model (optional, OpenRouter) paints one reference; a short `.mat`
+**Procedural PBR materials, node-based in plain text:** multi-material blending, height blend, seamless by construction, from a file an
+agent can write. An image model (optional, OpenRouter) paints one reference; a short `.mat`
 program reproduces it, and from then on seeds and edits are free, maps are computed from the real height, and the result tiles.
 Written in [machin](https://github.com/javimosch/machin).
 
@@ -10,6 +11,32 @@ Written in [machin](https://github.com/javimosch/machin).
 
 **Experimental.** Built and tested on Linux only. The `.mat` language will change. Procedural results are not photo quality: they are
 flatter and more regular than the AI references they imitate. **[Website](https://javimosch.github.io/machin-texgen/)**
+
+## Features
+
+- **Node-based procedurals, as text.** Each line of a `.mat` file is a node (`name = op inputs`), names are the wires. There is no
+  visual node editor.
+- **Multi-material blending.** `include` brings another material in as a layer, with its colour, height and roughness.
+- **Height blend.** `heightblend` shows the upper layer only where it stands above the lower one, so stones poke through grass.
+- **Layouts:** bricks (running or stacked bond), herringbone, stones, grass blades, with chips, speckles, warp and noise.
+- **Image-guided detail:** `skin` colours each brick, plank or stone from a patch of a reference image.
+- **PBR maps from a real height field:** albedo, height, normal, ambient occlusion, roughness.
+- **Seeds and parameters** for free variations; every output tiles.
+
+![Grass and moss over river gravel, blended by height: sphere, then cover=0.2 and cover=0.8](docs/layers.jpg)
+
+    g = include materials/gravel.mat
+    v = include materials/mossgrass.mat tufts=0.7
+    patch = noise 3 6 0.6
+    lift = sub patch 0.5
+    spread = mul lift 3.5
+    top = add v.height spread
+    m = heightblend g.height top 0.2
+    col = over g v m
+    albedo col
+    height m.height
+
+(`materials/grass_gravel.mat` is the full version; `include` paths are relative to where texgen runs.)
 
 ## Quick start
 

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>machin-texgen: tiling PBR textures an agent can write</title>
-<meta name="description" content="Open-source CLI: an agent writes a short material file, texgen renders tiling PBR maps. Free seeds and edits. Experimental.">
+<meta name="description" content="Open-source procedural PBR materials, node-based in plain text: multi-material blending, height blend, seamless textures. Experimental.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta property="og:type" content="website"><meta property="og:title" content="machin-texgen: tiling PBR textures an agent can write">
 <meta property="og:description" content="A short text file renders albedo, height, normal, AO and roughness. MIT, experimental.">
@@ -16,7 +16,7 @@ img.shot{width:100%;border-radius:12px;display:block}.note{background:var(--card
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}.card{background:var(--card);border-radius:12px;padding:18px}.card b{color:var(--acc)}
 pre{background:#101216;padding:16px;border-radius:10px;overflow-x:auto;font-size:14px}footer{color:var(--mute);margin-top:48px;text-align:center}
 </style></head><body><main>
-<header><img src="icon.svg" alt="machin-texgen icon"><h1>machin-texgen</h1><p>Tiling PBR textures from a short text file an agent can write.</p>
+<header><img src="icon.svg" alt="machin-texgen icon"><h1>machin-texgen</h1><p>Procedural PBR materials, node-based in plain text, with multi-material blending and height blend. A file an agent can write.</p>
 <a class="btn main" href="https://github.com/javimosch/machin-texgen">Get it on GitHub</a></header>
 <p class="note"><b>Experimental.</b> Linux only so far, the material language will change, and the results are flatter and more regular than photo textures.</p>
 <img class="shot" src="spheres.jpg" alt="Spheres with river gravel, herringbone oak, mossy brick and terracotta roof materials">
@@ -25,6 +25,10 @@ pre{background:#101216;padding:16px;border-radius:10px;overflow-x:auto;font-size
 <div class="card"><b>Real maps</b><br>Normal and AO come from the height field, not from guesses.</div>
 <div class="card"><b>Tiles by construction</b><br>Every field wraps.</div>
 <div class="card"><b>Made for agents</b><br>JSON output and a built-in guide.</div></div>
+<h2>Multi-material blending</h2>
+<p><code>include</code> brings another material in as a layer; <code>heightblend</code> shows the upper one only where it stands above the lower one. Below: grass and moss over river gravel, then two values of one parameter.</p>
+<img class="shot" src="layers.jpg" alt="Grass over gravel blended by height" loading="lazy">
+<h2>Node-based, as text</h2><p>Each line is a node (<code>name = op inputs</code>) and the names are the wires: bricks, herringbone, stones, grass blades, noise, warp, chips, patches from a reference image. There is no visual node editor.</p>
 <h2>A material</h2>
 <pre>material stone
 param moss 0.4

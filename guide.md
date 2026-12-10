@@ -37,6 +37,10 @@ Fields:
     X = step A lo hi                     smooth threshold
     X = rand A salt                      another random value per distinct A (e.g. of X.id)
     X = light HEIGHT gain                1 on flat ground, more/less on slopes lit from the top left (gain ~1)
+Layers (multi-material):
+    X = include other.mat [param=value ...]   another material as a layer: X is its colour, X.height, X.rough
+    M = heightblend LOW TOP soft         M is 1 where height TOP stands above height LOW; M.height is the combined height
+        then: col = over A B M      height M.height      r = mix A.rough B.rough M
 Colour:
     C = ramp A #c1 #c2 ...               colours along A
     C = vary C A lo hi                   brightness multiply, lo at A=0 and hi at A=1
