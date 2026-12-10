@@ -1,24 +1,23 @@
-# worn oak herringbone
+# worn oak herringbone, each plank skinned with a plank cut from the reference
 material wood
 param planks 15
-f = herringbone planks 5 0.05 0.07
-g = grain f 3 22 4
-fine = grain f 12 90 3
-tone = ramp f.id #96683d #a06f42 #aa7b4d #997856 #b38152 #a2784d
-g2 = step g 0.3 0.75
-t1 = vary tone g2 1.06 0.9
-t2 = vary t1 fine 0.9 1.1
+f = herringbone planks 5 0.045 0.06
+base = skin f materials/refs/herringbone.jpg 242 141 170 30 -45 412 172 150 30 45 405 235 150 30 45 80 305 150 30 45 245 415 135 30 -45 245 268 150 30 -45
+shift = ramp f.id #707070 #808080 #8a8886
+tone = vary base f.id 0.92 1.07
 wearn = noise 4 5 0.6
 wear = step wearn 0.45 0.8
-worn = vary t2 wear 1.0 1.12
-col = over #5a432c worn f.mask
-scratch = noise 60 4 0.6
-sc = step scratch 0.66 0.74
-col2 = vary col sc 1.0 1.14
-albedo col2
-gb = mul fine 0.12
+worn = vary tone wear 1.0 1.07
+nick = dots 90 0.2 0.04 3
+worn2 = vary worn nick 1.0 0.75
+col = over #3f2d1c worn2 f.mask
+albedo col
+fine = grain f 12 90 3
+gb = mul fine 0.08
+pit = mul nick 0.12
 hs = add f gb
-height hs
+h = sub hs pit
+height h
 r0 = mix 0.5 0.75 wear
 r = mix 0.9 r0 f.mask
 rough r

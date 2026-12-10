@@ -1,18 +1,23 @@
-# weathered brick, grey mortar, moss growing from the joints
+# weathered brick, chipped, grey mortar, moss growing from the joints
 material stone
-param moss 0.5
-b0 = bricks 7 20 0.16 0.18
+param moss 0.35
+param chip 0.22
+b0 = bricks 6 20 0.2 0.14
+bc = chips b0 chip 14
 wx = noise 24 4 0.6
 wy = noise 28 4 0.6
-b = warp b0 wx wy 0.012
-tone = ramp b.id #7b3f30 #93503c #a45a43 #8d5748 #b06a50 #7f4a40 #9c6552
-blot = noise 18 5 0.65
-t1 = vary tone blot 0.65 1.35
-grit = noise 150 3 0.6
-t2 = vary t1 grit 0.75 1.25
+b = warp bc wx wy 0.008
+face = skin b materials/refs/mossbrick.jpg 86 27 150 38 0 251 29 146 36 0 346 77 146 36 0 87 231 148 38 0 427 230 148 36 0 173 282 146 34 0 345 282 148 36 0
+face2 = vary face b.id 0.82 1.18
+pits = dots 130 0.25 0.07 5
+face3 = vary face2 pits 1.0 0.65
 mn = noise 70 4 0.6
-mortar = ramp mn #6a645a #878075 #a19a8c
-col = over mortar t2 b.mask
+mortar = ramp mn #5e584e #837b6f #a39c8d
+sand = dots 220 0.45 0.35 1
+mortar2 = vary mortar sand 0.92 1.2
+holes = dots 130 0.35 0.12 2
+mortar3 = vary mortar2 holes 1.0 0.5
+col = over mortar3 face3 b.mask
 # moss: large patches, thicker in the joints
 patch = noise 3 6 0.62
 joint = sub 1 b
@@ -30,13 +35,17 @@ green = ramp mc #26260f #3d3a18 #56511f #6e6228
 col2 = over col green m
 albedo col2
 body = mul b 0.8
-rough1 = mul blot 0.16
+blot = noise 18 5 0.65
+rough1 = mul blot 0.2
 h1 = add body rough1
-gr = mul grit 0.07
-h2 = add h1 gr
+sg = mul sand 0.06
+h2 = add h1 sg
+pm = max pits holes
+pm2 = mul pm 0.14
+h3 = sub h2 pm2
 puff = mul m clump
 pf = mul puff 0.22
-h3 = add h2 pf
-height h3
+h4 = add h3 pf
+height h4
 r = mix 0.85 0.97 m
 rough r

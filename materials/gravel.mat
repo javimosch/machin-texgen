@@ -1,34 +1,37 @@
-# river gravel: three sizes of stones, the highest wins
+# river gravel: three sizes of stones, each skinned with a stone cut from the reference
 material stone
 param size 24
 a = stones size 0.6 1
-b = stones 44 0.68 2
-c = stones 90 0.74 3
-fine = mul c 0.45
-fine.id = add c.id 0
-fine.mask = add c.mask 0
-fine.dome = add c.dome 0
-mid = mul b 0.72
-mid.id = add b.id 0
-mid.mask = add b.mask 0
-mid.dome = add b.dome 0
+b = stones 48 0.68 2
+c = stones 96 0.78 3
+fine = scale c 0.45
+mid = scale b 0.72
 ab = top a mid
 s = top ab fine
-tone = ramp s.id #3f3a36 #6f6862 #8a837a #8a7260 #9d978e #6d7078 #b0aca4 #d8d4cb
-speck = noise 160 3 0.6
-tone2 = vary tone speck 0.85 1.15
+# cx cy length width degrees, in reference pixels
+skin1 = skin s materials/refs/gravel.jpg 298 113 62 62 0 440 41 52 52 0 86 53 42 46 0 442 165 44 48 0 173 194 46 46 0 66 204 40 44 0 89 289 46 50 0 265 274 52 48 0 325 316 42 52 0 76 346 46 42 0 154 412 60 64 0 211 388 30 44 0 417 460 54 58 0 227 85 38 36 0 380 294 42 40 0
+grit = dots 260 0.4 0.2 1
+tone = vary skin1 grit 1.0 1.12
+dk = dots 220 0.35 0.12 2
+tone2 = vary tone dk 1.0 0.68
 shade = step s.dome 0.1 1.0
-tone3 = vary tone2 shade 0.42 1.08
-dirt = noise 90 3 0.6
-ground = ramp dirt #26221e #46413a #666056
-lit = light s 1.7
-lit1 = max lit 0.65
-lit2 = min lit1 1.3
+tone3 = vary tone2 shade 0.25 0.9
+# the gaps are full of small chips, not bare dirt
+chip = stones 150 0.75 4
+chipc = skin chip materials/refs/gravel.jpg 298 113 62 62 0 440 41 52 52 0 173 194 46 46 0 265 274 52 48 0
+cs = step chip.dome 0.0 0.7
+chipc2 = vary chipc cs 0.1 0.55
+ground = over #2b2824 chipc2 chip.mask
+lit = light s 0.9
+lit1 = max lit 0.7
+lit2 = min lit1 1.2
 tone4 = vary tone3 lit2 0.0 1.0
 col = over ground tone4 s.mask
 albedo col
-bump = mul speck 0.04
-h = add s bump
+low = mul chip 0.18
+body = max s low
+gh = mul grit 0.03
+h = add body gh
 height h
-r = mix 0.95 0.7 s.mask
+r = mix 0.95 0.75 s.mask
 rough r

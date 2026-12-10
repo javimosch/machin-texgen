@@ -138,6 +138,8 @@ func stones(x, name, grid, radius, salt) {
     id := plane(x.n)
     mask := plane(x.n)
     dome := plane(x.n)
+    lu := plane(x.n)
+    lv := plane(x.n)
     i := 0
     for i < x.n {
         gx := float(i % x.w) / float(x.w) * float(grid)
@@ -147,6 +149,8 @@ func stones(x, name, grid, radius, salt) {
         best := 0.0
         who := 0.0
         round := 0.0
+        bu := 0.0
+        bv := 0.0
         dy := 0 - 1
         for dy <= 1 {
             dx := 0 - 1
@@ -168,6 +172,8 @@ func stones(x, name, grid, radius, salt) {
                     if z > best {
                         best = z
                         round = sqrt(1.0 - d)
+                        bu = ax / r * 0.5 + 0.5
+                        bv = ay / r * 0.5 + 0.5
                         who = hash(kx, ky, salt + 6)
                     }
                 }
@@ -178,6 +184,8 @@ func stones(x, name, grid, radius, salt) {
         poke_f32(hf, i * 4, best)
         poke_f32(id, i * 4, who)
         poke_f32(dome, i * 4, round)
+        poke_f32(lu, i * 4, bu)
+        poke_f32(lv, i * 4, bv)
         if best > 0.0 { poke_f32(mask, i * 4, smooth(best * 8.0)) }
         i = i + 1
     }
@@ -185,6 +193,8 @@ func stones(x, name, grid, radius, salt) {
     x.f[name + ".id"] = id
     x.f[name + ".mask"] = mask
     x.f[name + ".dome"] = dome
+    x.f[name + ".u"] = lu
+    x.f[name + ".v"] = lv
 }
 
 // one cell of a brick-like layout: (a, b) position in the piece in "width" units, (la, lb) its size
@@ -201,15 +211,17 @@ func piece(x, name, planes, i, a, b, la, lb, gap, bevel, k1, k2) {
     poke_f32(planes[2], i * 4, m)
     poke_f32(planes[3], i * 4, a / la)
     poke_f32(planes[4], i * 4, b / lb)
+    poke_f32(planes[5], i * 4, d - gap * 0.5)
 }
 
 func pieces(x, name) (pl) {
-    pl = []int{plane(x.n), plane(x.n), plane(x.n), plane(x.n), plane(x.n)}
+    pl = []int{plane(x.n), plane(x.n), plane(x.n), plane(x.n), plane(x.n), plane(x.n)}
     x.f[name] = pl[0]
     x.f[name + ".id"] = pl[1]
     x.f[name + ".mask"] = pl[2]
     x.f[name + ".u"] = pl[3]
     x.f[name + ".v"] = pl[4]
+    x.f[name + ".edge"] = pl[5]
 }
 
 // running bond; gap and bevel are fractions of a brick's height; rows must be even to tile
@@ -303,6 +315,7 @@ func warp(x, name, src, wx, wy, amount) {
     move(x, src + ".mask", name + ".mask", ix)
     move(x, src + ".u", name + ".u", ix)
     move(x, src + ".v", name + ".v", ix)
+    move(x, src + ".edge", name + ".edge", ix)
     free(ix)
 }
 
@@ -336,6 +349,134 @@ func namesalt(s) (v) {
         v = (v * 41 + index(abc, substr(s, i, i + 1)) + 2) % 99991
         i = i + 1
     }
+}
+
+func pick_by(x, name, first, second, suffix, a, b) {
+    pa := field(x, first + suffix)
+    pb := field(x, second + suffix)
+    out := plane(x.n)
+    i := 0
+    for i < x.n {
+        if fget(b, i) > fget(a, i) { poke_f32(out, i * 4, fget(pb, i)) } else { poke_f32(out, i * 4, fget(pa, i)) }
+        i = i + 1
+    }
+    x.f[name + suffix] = out
+}
+
+// a layer of stones, lowered: everything but the height stays
+func scale_layer(x, name, src, factor) {
+    from := field(x, src)
+    out := plane(x.n)
+    i := 0
+    for i < x.n {
+        poke_f32(out, i * 4, fget(from, i) * factor)
+        i = i + 1
+    }
+    x.f[name] = out
+    same(x, src + ".id", name + ".id")
+    same(x, src + ".mask", name + ".mask")
+    same(x, src + ".dome", name + ".dome")
+    same(x, src + ".u", name + ".u")
+    same(x, src + ".v", name + ".v")
+}
+
+func same(x, from, to) { if has(x.f, from) { x.f[to] = x.f[from] } }
+
+// sparse round dots: speckles, pits, pebbles in mortar
+func dots(x, name, grid, radius, chance, salt) {
+    out := plane(x.n)
+    i := 0
+    for i < x.n {
+        gx := float(i % x.w) / float(x.w) * float(grid)
+        gy := float(i / x.w) / float(x.w) * float(grid)
+        cx := int(floor(gx))
+        cy := int(floor(gy))
+        best := 0.0
+        dy := 0 - 1
+        for dy <= 1 {
+            dx := 0 - 1
+            for dx <= 1 {
+                kx := wrap(cx + dx, grid)
+                ky := wrap(cy + dy, grid)
+                if hash(kx, ky, salt) < chance {
+                    ex := gx - float(cx + dx) - hash(kx, ky, salt + 1)
+                    ey := gy - float(cy + dy) - hash(kx, ky, salt + 2)
+                    r := radius * (0.4 + 1.2 * hash(kx, ky, salt + 3))
+                    k := smooth((1.0 - (ex * ex + ey * ey) / (r * r)) * 2.5)
+                    if k > best { best = k }
+                }
+                dx = dx + 1
+            }
+            dy = dy + 1
+        }
+        poke_f32(out, i * 4, best)
+        i = i + 1
+    }
+    x.f[name] = out
+}
+
+// bites out of the edges of bricks or planks; depth in widths of a piece
+func chips(x, name, src, depth, freq, salt) {
+    if !has(x.f, src + ".edge") { fail("chips needs bricks or herringbone: " + src) }
+    us, vs := coords(x)
+    n := plane(x.n)
+    fbm(x, n, us, vs, freq, freq, 4, 0.65, salt)
+    inside := x.f[src]
+    mask := x.f[src + ".mask"]
+    edge := x.f[src + ".edge"]
+    out := plane(x.n)
+    om := plane(x.n)
+    i := 0
+    for i < x.n {
+        bite := (fget(n, i) - 0.52) * 4.0 * depth
+        if bite < 0.0 { bite = 0.0 }
+        keep := 1.0
+        if bite > 0.0 { keep = smooth((fget(edge, i) - bite) / 0.06 + 0.5) }
+        poke_f32(out, i * 4, fget(inside, i) * (0.35 + 0.65 * keep))
+        if keep > 0.5 { poke_f32(om, i * 4, fget(mask, i)) }
+        i = i + 1
+    }
+    same(x, src + ".id", name + ".id")
+    same(x, src + ".u", name + ".u")
+    same(x, src + ".v", name + ".v")
+    same(x, src + ".edge", name + ".edge")
+    x.f[name] = out
+    x.f[name + ".mask"] = om
+    free(us)
+    free(vs)
+    free(n)
+}
+
+// colour each piece or stone from a patch of the reference image: patches are "cx cy length width degrees" in its pixels
+func skin(x, name, src, path, spots) {
+    if !has(x.f, src + ".u") { fail("skin needs stones, bricks or herringbone: " + src) }
+    ref := img_load(path)
+    count := len(spots) / 5
+    u := x.f[src + ".u"]
+    v := x.f[src + ".v"]
+    id := x.f[src + ".id"]
+    out := alloc(x.n * 12)
+    i := 0
+    for i < x.n {
+        key := int(fget(id, i) * 100000.0)
+        at := int(hash(key, 7, x.seed) * float(count)) * 5
+        du := (fget(u, i) - 0.5) * spots[at + 2]
+        dv := (fget(v, i) - 0.5) * spots[at + 3]
+        if hash(key, 8, x.seed) < 0.5 { du = 0.0 - du }
+        turn := spots[at + 4] * 0.01745329
+        ca := sin(turn + 1.5707963)
+        sa := sin(turn)
+        sx := wrap(int(spots[at] + du * ca - dv * sa), ref.w)
+        sy := wrap(int(spots[at + 1] + du * sa + dv * ca), ref.h)
+        ch := 0
+        for ch < 3 {
+            poke_f32(out, i * 12 + ch * 4, float(px(ref, sx, sy, ch)) / 255.0)
+            ch = ch + 1
+        }
+        i = i + 1
+    }
+    x.c[name] = out
+    free(ref.p)
 }
 
 func need(t, k, line) { if len(t) != k { fail("wrong number of arguments in: " + line) } }
@@ -395,6 +536,8 @@ func eval(x, name, t, line) {
             j = j + 1
         }
         x.f[name + ".dome"] = pick
+        pick_by(x, name, t[1], t[2], ".u", a, b)
+        pick_by(x, name, t[1], t[2], ".v", a, b)
     } else if op == "mix" {
         need(t, 4, line)
         a := field(x, t[1])
@@ -407,6 +550,24 @@ func eval(x, name, t, line) {
             i = i + 1
         }
         x.f[name] = out
+    } else if op == "scale" {
+        need(t, 3, line)
+        scale_layer(x, name, t[1], numarg(x, t[2]))
+    } else if op == "dots" {
+        need(t, 5, line)
+        dots(x, name, int(numarg(x, t[1])), numarg(x, t[2]), numarg(x, t[3]), x.seed * 61 + int(numarg(x, t[4])) * 7717)
+    } else if op == "chips" {
+        need(t, 4, line)
+        chips(x, name, t[1], numarg(x, t[2]), int(numarg(x, t[3])), x.seed * 67 + namesalt(name))
+    } else if op == "skin" {
+        if len(t) < 8 || (len(t) - 3) % 5 != 0 { fail("skin: skin FIELD ref.png then groups of cx cy length width degrees: " + line) }
+        spots := []float{}
+        q := 3
+        for q < len(t) {
+            spots = append(spots, numarg(x, t[q]))
+            q = q + 1
+        }
+        skin(x, name, t[1], t[2], spots)
     } else if op == "light" {
         // soft light from the top left baked into the colour: 1 on flat ground, more or less on slopes
         need(t, 3, line)

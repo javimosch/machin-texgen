@@ -22,7 +22,14 @@ Put a limit on the key too.
     ./texgen view out/brick
 
 A `.mat` file is one statement per line: `name = op args` over tiling fields, then `albedo`, `height`, `rough`, `material`, `param`.
-Ops: `noise stones bricks herringbone grain warp add sub mul max min top mix step light rand ramp vary over`.
+Ops: `noise stones bricks herringbone grain warp chips dots scale skin add sub mul max min top mix step light rand ramp vary over`.
+
+- `c = skin FIELD ref.jpg cx cy length width degrees ...` colours each stone, brick or plank from a patch of the reference
+  (one group of five numbers per patch, in the reference's pixels). Pick patches that stay inside one stone or plank.
+- `b = chips FIELD depth freq` bites bits out of brick or plank edges; `d = dots grid radius chance salt` makes speckles and pits;
+  `s = scale FIELD factor` lowers a layer of stones.
+
+An agent driving the CLI is the fitting loop: render, look at the PNG, edit the file.
 The idea: an image model paints a reference once, an agent writes a `.mat` that reproduces it, and every later edit is free.
 
 ## Measured (2026-12-10, 1024 px, two materials, one run each)
