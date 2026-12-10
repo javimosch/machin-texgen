@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>machin-texgen: tiling PBR textures an agent can write</title>
+<meta name="description" content="Open-source CLI: an agent writes a short material file, texgen renders tiling PBR maps. Free seeds and edits. Experimental.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta property="og:type" content="website"><meta property="og:title" content="machin-texgen: tiling PBR textures an agent can write">
+<meta property="og:description" content="A short text file renders albedo, height, normal, AO and roughness. MIT, experimental.">
+<meta property="og:url" content="https://javimosch.github.io/machin-texgen/"><meta property="og:image" content="https://javimosch.github.io/machin-texgen/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root{--bg:#1b1d22;--card:#262a31;--ink:#eceef2;--mute:#a8adb8;--acc:#e08b5f}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 system-ui,sans-serif}a{color:var(--acc)}
+main{max-width:960px;margin:auto;padding:0 20px 64px}header{text-align:center;padding:48px 0 20px}header img{width:112px}h1{font-size:42px;margin:12px 0 4px}h2{margin-top:44px}
+.btn{display:inline-block;padding:10px 18px;border-radius:8px;border:1px solid var(--acc);text-decoration:none;margin:6px}.btn.main{background:var(--acc);color:#1b1d22;font-weight:700}
+img.shot{width:100%;border-radius:12px;display:block}.note{background:var(--card);border-left:4px solid var(--acc);padding:14px 18px;border-radius:6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}.card{background:var(--card);border-radius:12px;padding:18px}.card b{color:var(--acc)}
+pre{background:#101216;padding:16px;border-radius:10px;overflow-x:auto;font-size:14px}footer{color:var(--mute);margin-top:48px;text-align:center}
+</style></head><body><main>
+<header><img src="icon.svg" alt="machin-texgen icon"><h1>machin-texgen</h1><p>Tiling PBR textures from a short text file an agent can write.</p>
+<a class="btn main" href="https://github.com/javimosch/machin-texgen">Get it on GitHub</a></header>
+<p class="note"><b>Experimental.</b> Linux only so far, the material language will change, and the results are flatter and more regular than photo textures.</p>
+<img class="shot" src="spheres.jpg" alt="Spheres with river gravel, herringbone oak, mossy brick and terracotta roof materials">
+<h2>Why a program and not just an image</h2><div class="grid">
+<div class="card"><b>Free variations</b><br>Change the seed or a parameter and render again.</div>
+<div class="card"><b>Real maps</b><br>Normal and AO come from the height field, not from guesses.</div>
+<div class="card"><b>Tiles by construction</b><br>Every field wraps.</div>
+<div class="card"><b>Made for agents</b><br>JSON output and a built-in guide.</div></div>
+<h2>A material</h2>
+<pre>material stone
+param moss 0.4
+b = bricks 6 20 0.2 0.14
+tone = ramp b.id #7b3f30 #a45a43 #b06a50
+col = over #8a8478 tone b.mask
+patch = noise 3 6 0.62
+hi = sub 1.1 moss
+m0 = sub patch hi
+m = step m0 0.0 0.16
+col2 = over col #4d5424 m
+albedo col2
+height b</pre>
+<pre>texgen guide
+texgen render brick.mat --out out --seed 3 --set moss=0.8
+texgen view out</pre>
+<h2>Start from an image</h2><p>An image model on OpenRouter can paint a reference first; the material file then imitates it, and can colour its bricks or stones from patches of that image. This step is optional and costs a few cents.</p>
+<footer>MIT licence · written in <a href="https://github.com/javimosch/machin">machin</a></footer>
+</main></body></html>

@@ -71,7 +71,7 @@ func record(cost) {
 // one image from OpenRouter; ref is a PNG to edit, or ""
 func request(prompt, ref, out) (cost) {
     key := env("OPENROUTER_API_KEY")
-    if key == "" { fail("set OPENROUTER_API_KEY (e.g. sealed exec --env OPENROUTER_API_KEY=openrouter/texgen -- texgen ...)") }
+    if key == "" { fail("set OPENROUTER_API_KEY (only gen and seam --method model need it)") }
     cap := num(opt("max-usd", "1.0"))
     if spent() >= cap { fail("budget reached: spent " + str(spent()) + " of " + str(cap) + " USD (" + ledger_path() + ")") }
     model := opt("model", "openai/gpt-image-2")

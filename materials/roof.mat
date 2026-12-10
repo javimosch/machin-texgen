@@ -1,0 +1,84 @@
+# terracotta roof tiles. Written by a Claude Sonnet agent that had only the texgen binary, its guide and the reference image.
+material stone
+# course parity (running bond -> straight columns)
+a = bricks 1 10 0.0 0.0
+x = bricks 1 2 0.0 0.0
+q = bricks 1 4 0.0 0.0
+d = sub a.u x.u
+d2 = mul d d
+m0 = step d2 0.1 0.15
+e = sub q.u x.u
+e2 = mul e e
+h0 = step e2 0.1 0.15
+h = warp h0 0.5 0.0 0.5
+f = sub m0 h
+f2 = mul f f
+m = warp f2 0.5 0.266 0.03125
+wx = add m 0.5
+b = bricks 16 10 0.0 0.0
+t = warp b wx 0.266 0.03125
+# trapezoid tile outline
+du = sub t.u 0.5
+du2 = mul du du
+hw = mix 0.34 0.42 t.v
+hw2 = mul hw hw
+in = sub hw2 du2
+tile = step in 0.0 0.012
+col = skin t materials/refs/roof.jpg 32 59 38 90 0  96 59 38 90 0  224 59 38 90 0  352 59 38 90 0  544 59 38 90 0  928 59 38 90 0  96 161 38 90 0  160 161 38 90 0  480 161 38 90 0  608 161 38 90 0  864 161 38 90 0  160 263 38 90 0  352 263 38 90 0  672 263 38 90 0  224 468 38 90 0  416 468 38 90 0  800 468 38 90 0  32 775 38 90 0  608 775 38 90 0  928 775 38 90 0  288 878 38 90 0  800 571 38 90 0  480 571 38 90 0  32 263 38 90 0
+# --- pan tiles between the barrels
+mott = noise 24 4 0.6
+mott2 = noise 96 2 0.6
+pan = ramp mott #7e5140 #9a6048 #a86c52 #b0785e
+# pan lower edge: dark line then a lit rim
+pe1 = step t.v 0.70 0.72
+pe2 = step t.v 0.76 0.82
+pe = sub pe1 pe2
+pan1 = vary pan pe 1.0 0.66
+# shadow beside each barrel
+near = step in -0.07 0.0
+pan2 = vary pan1 near 1.0 0.74
+topsh = step t.v 0.0 0.2
+pan3 = vary pan2 topsh 0.7 1.0
+# --- barrel shading: rounded section, shadow under the upper tile, lit lip
+side = sub hw2 du2
+round = step side 0.0 0.11
+soft = over col #ad6a52 0.18
+c1 = vary soft round 0.74 1.05
+lit0 = sub t.u 0.5
+lit = step lit0 -0.25 0.25
+c2 = vary c1 lit 1.03 0.94
+arch = mul du2 0.45
+va = add t.v arch
+sh = step va 0.02 0.17
+c3 = vary c2 sh 0.55 1.0
+lip = step t.v 0.91 0.935
+lip2 = step t.v 0.975 0.99
+lipm = sub lip lip2
+c4 = vary c3 lipm 1.0 1.14
+edge = vary c4 lip2 1.0 0.66
+tone = rand t.id 5
+c5 = vary edge tone 0.88 1.04
+final = over pan3 c5 tile
+speck = dots 160 0.25 0.12 9
+final2a = vary final speck 1.0 0.88
+grime = noise 6 4 0.65
+final2 = vary final2a grime 1.1 0.88
+albedo final2
+# --- height
+bump = mul side 5.8
+h1 = mix 0.4 0.75 bump
+slope = mul t.v 0.25
+h2 = add h1 slope
+panh0 = mul t.v 0.2
+panh1 = add panh0 0.1
+panh = sub panh1 pe
+ph = max panh 0.0
+H0 = mix ph h2 tile
+gr = sub mott2 0.5
+gr2 = mul gr 0.04
+H = add H0 gr2
+height H
+param roughness 0.85
+rg = add mott2 roughness
+rg2 = sub rg 0.5
+rough rg2
