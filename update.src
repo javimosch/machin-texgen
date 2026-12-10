@@ -28,7 +28,19 @@ func server() (u) { u = env_or("TEXGEN_SERVER", "https://javimosch.github.io/mac
 
 func short(h) (s) { s = substr(h, 0, 12) }
 
+// these commands change files: anything they do not know (--help, a typo) stops them before they act
+func only(known) {
+    a := args()
+    i := 2
+    for i < len(a) {
+        if index(known, " " + a[i] + " ") < 0 { die(80, "invalid_args", "unknown argument " + a[i] + " for " + a[1] + "; it takes:" + known) }
+        if a[i] == "--prefix" { i = i + 1 }
+        i = i + 1
+    }
+}
+
 func cmd_update() {
+    only(" --check --force ")
     bin := self_path()
     local := short(sha256_file(bin))
     status, body, err := http_get(server() + "/version.json")
@@ -83,6 +95,7 @@ func prefix_dir() (d) {
 }
 
 func cmd_install() {
+    only(" --prefix ")
     dir := prefix_dir()
     target := dir + "/texgen"
     bin := self_path()
@@ -95,6 +108,7 @@ func cmd_install() {
 }
 
 func cmd_uninstall() {
+    only(" --prefix ")
     target := prefix_dir() + "/texgen"
     c, out, e := exec("test -f " + sq(target))
     there := c == 0
