@@ -1,0 +1,105 @@
+// self-update and self-install, after github.com/javimosch/cli-update-spec: the version is sha256[:12] of the released binary,
+// published in docs/version.json (GitHub Pages) with the release asset to download
+func die(code, kind, msg) {
+    println("{\"ok\":false,\"error\":" + json(msg) + ",\"type\":" + json(kind) + "}")
+    exit(code)
+}
+
+func flag(name) (on) {
+    on = false
+    a := args()
+    i := 1
+    for i < len(a) {
+        if a[i] == "--" + name { on = true }
+        i = i + 1
+    }
+}
+
+// a path as one shell word
+func sq(s) (q) { q = "'" + replace(s, "'", "'\\''") + "'" }
+
+func self_path() (p) {
+    c, out, e := exec("readlink -f /proc/$PPID/exe")
+    p = trim(out)
+    if c != 0 || p == "" { p = args()[0] }
+}
+
+func server() (u) { u = env_or("TEXGEN_SERVER", "https://javimosch.github.io/machin-texgen") }
+
+func short(h) (s) { s = substr(h, 0, 12) }
+
+func cmd_update() {
+    bin := self_path()
+    local := short(sha256_file(bin))
+    status, body, err := http_get(server() + "/version.json")
+    if err != "" || status != 200 { die(100, "update_unreachable", "cannot read " + server() + "/version.json (status " + str(status) + " " + err + ")") }
+    r := parse(body, Release{})
+    if !r.ok || r.version == "" || r.download == "" { die(100, "bad_version_file", "version.json has no version or download") }
+    if r.version == local && !flag("force") {
+        println("{\"ok\":true,\"updated\":false,\"up_to_date\":true,\"version\":" + json(local) + "}")
+        return
+    }
+    if flag("check") {
+        println("{\"ok\":true,\"updated\":false,\"up_to_date\":false,\"local\":" + json(local) + ",\"remote\":" + json(r.version) + "}")
+        exit(5)
+    }
+    // staged next to the target, so that the swap is a rename on one file system
+    staged := bin + ".new-" + to_hex(rand_bytes(4))
+    url := r.download
+    if index(url, "/") == 0 { url = server() + url }
+    eprintln("[update] downloading " + url)
+    c, out, e := exec("curl -sS -L -f -o " + sq(staged) + " " + sq(url) + " && chmod +x " + sq(staged))
+    if c != 0 { die(90, "download_failed", "cannot download to " + staged + ": " + trim(e)) }
+    got := sha256_file(staged)
+    if short(got) != r.version || (r.sha256 != "" && got != r.sha256) {
+        remove(staged)
+        die(100, "hash_mismatch", "the downloaded file does not match version.json; nothing was changed")
+    }
+    c, out, e = exec(sq(staged) + " version")
+    if c != 0 || index(out, "texgen") < 0 {
+        remove(staged)
+        die(100, "smoke_test_failed", "the downloaded binary does not run here; nothing was changed")
+    }
+    c, out, e = exec("cp -p " + sq(bin) + " " + sq(bin + ".bak"))
+    if c != 0 {
+        remove(staged)
+        die(90, "permission_denied", "cannot back up " + bin + ": " + trim(e))
+    }
+    if rename(staged, bin) != 0 {
+        remove(staged)
+        die(100, "swap_failed", "cannot replace " + bin)
+    }
+    c, out, e = exec(sq(bin) + " version")
+    if c != 0 {
+        rename(bin + ".bak", bin)
+        die(100, "rolled_back", "the new binary failed after the swap; the previous one is back")
+    }
+    println("{\"ok\":true,\"updated\":true,\"from\":" + json(local) + ",\"to\":" + json(r.version) + ",\"path\":" + json(bin) + ",\"previous\":" + json(bin + ".bak") + "}")
+}
+
+func prefix_dir() (d) {
+    d = opt("prefix", env("HOME") + "/.local/bin")
+    if d == "" || index(d, "--") == 0 { die(80, "invalid_args", "--prefix needs a directory") }
+}
+
+func cmd_install() {
+    dir := prefix_dir()
+    target := dir + "/texgen"
+    bin := self_path()
+    tmp := target + ".new-" + to_hex(rand_bytes(4))
+    // copy then rename: works over a running or identical install
+    c, out, e := exec("mkdir -p " + sq(dir) + " && cp " + sq(bin) + " " + sq(tmp) + " && chmod 755 " + sq(tmp) + " && mv -f " + sq(tmp) + " " + sq(target))
+    if c != 0 { die(90, "permission_denied", "cannot write " + target + ": " + trim(e)) }
+    if index(":" + env("PATH") + ":", ":" + dir + ":") < 0 { eprintln("[install] note: " + dir + " is not on PATH") }
+    println("{\"ok\":true,\"installed\":" + json(target) + "}")
+}
+
+func cmd_uninstall() {
+    target := prefix_dir() + "/texgen"
+    c, out, e := exec("test -f " + sq(target))
+    there := c == 0
+    if there {
+        if remove(target) != 0 { die(90, "permission_denied", "cannot remove " + target) }
+    }
+    println("{\"ok\":true,\"removed\":" + str(there) + ",\"path\":" + json(target) + "}")
+}

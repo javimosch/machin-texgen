@@ -50,6 +50,14 @@ flatter and more regular than the AI references they imitate. **[Website](https:
     tw = scatter twig 6 0.6 1.4 0.07 3        # grid, chance, length, thickness, salt
     lv = scatter cutout 6 0.95 1.3 4 materials/refs/leaves.jpg    # grid, chance, size, salt, sheet
 
+## Install and update
+
+    chmod +x texgen-v*-x86_64-linux && ./texgen-v*-x86_64-linux install     # copies itself to ~/.local/bin/texgen
+    texgen update            # --check only reports (exit 5 if newer); the previous binary stays as texgen.bak
+    texgen uninstall
+
+`install`, `uninstall` and `update` are in releases after v0.1.0; `update` needs `curl`.
+
 ## Quick start
 
 Download the static Linux binary (x86_64) from the [releases](https://github.com/javimosch/machin-texgen/releases), or build it:
