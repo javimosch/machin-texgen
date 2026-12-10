@@ -10,6 +10,9 @@ Agent-first CLI for tiling PBR textures: an image model (OpenRouter) paints the 
     ./texgen maps out/gravel/albedo-seamless.png --out out/gravel   # height, normal, ao, roughness
     ./texgen view out/gravel     # writes out/gravel/view.html: sphere, floor and 2D (three.js from a CDN)
 
+`--material stone|wood|metal|fabric` (on `gen`, `maps`, `view`; remembered in the folder) sets bump strength, height smoothing,
+roughness, metalness and the preview displacement. Metalness is one value for the whole texture.
+
 Every command prints one JSON object. Spend is added to `~/.texgen-ledger` (`TEXGEN_LEDGER`); `gen` stops at `--max-usd` (default 1).
 Put a limit on the key too.
 

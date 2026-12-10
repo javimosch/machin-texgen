@@ -42,7 +42,33 @@ func gray_set(m, i, v) {
     for c < 3 { poke_u8(m.p, i * 3 + c, n) c = c + 1 }
 }
 
-func make_maps(a, strength, dir) (files) {
+// what a material class changes: bump strength, extra height smoothing (grain and stains are not bumps), roughness and its swing,
+// metalness (uniform), and the preview's displacement
+type Mat struct {
+    name string
+    strength float
+    smooth int
+    rough float
+    swing float
+    metal float
+    disp float
+}
+
+func material(name) (m) {
+    if name == "stone" {
+        m = Mat{name, 2.0, 700, 0.82, 0.35, 0.0, 0.03}
+    } else if name == "wood" {
+        m = Mat{name, 0.6, 350, 0.55, 0.25, 0.0, 0.006}
+    } else if name == "metal" {
+        m = Mat{name, 0.5, 350, 0.35, 0.3, 1.0, 0.003}
+    } else if name == "fabric" {
+        m = Mat{name, 1.0, 700, 0.95, 0.08, 0.0, 0.006}
+    } else {
+        fail("unknown material: " + name + " (stone, wood, metal, fabric)")
+    }
+}
+
+func make_maps(a, mat, strength, dir) (files) {
     w := a.w
     h := a.h
     n := w * h
@@ -55,7 +81,7 @@ func make_maps(a, strength, dir) (files) {
     }
     // height: brightness without its slow changes (so a dark patch is not a hole), lightly smoothed
     low := blur(blur(lum, w, h, w / 16), w, h, w / 16)
-    fine := blur(lum, w, h, 1 + w / 700)
+    fine := blur(lum, w, h, 1 + w / mat.smooth)
     lo := 10.0
     hi := 0.0 - 10.0
     hp := alloc(n * 4)
@@ -101,7 +127,7 @@ func make_maps(a, strength, dir) (files) {
         cav := fget(around, i) - fget(hf, i)
         if cav < 0.0 { cav = 0.0 }
         gray_set(ao, i, 1.0 - cav * 2.2)
-        gray_set(rough, i, 0.82 - (fget(hf, i) - 0.5) * 0.35)
+        gray_set(rough, i, mat.rough - (fget(hf, i) - 0.5) * mat.swing)
         i = i + 1
     }
     img_save(height, dir + "/height.png")

@@ -2,6 +2,6 @@
 set -e
 cd "$(dirname "$0")"
 # the page template becomes a string function
-python3 -I -c 'import json;print("func view_template() (s) { s = "+json.dumps(open("view.html").read())+" }")' > view_tpl.src
+python3 -I -c 'import json;print("func view_template() (s) { s = "+json.dumps(open("view.html",encoding="utf-8").read(), ensure_ascii=False)+" }")' > view_tpl.src
 machin encode img.src maps.src view.src view_tpl.src main.src > texgen.mfl
 machin build texgen.mfl -o texgen --cflags "-I$PWD -I$PWD/vendor"

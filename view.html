@@ -7,18 +7,19 @@ button{background:#2b3a55;color:#fff;border:0;border-radius:6px;padding:6px 12px
 label{display:grid;grid-template-columns:78px 1fr 34px;gap:6px;align-items:center;margin-top:7px}input[type=range]{width:100%}
 #maps{display:flex;gap:4px;margin-top:10px}#maps img{width:46px;height:46px;border-radius:4px}
 </style></head><body>
-<div id="ui"><b>__TITLE__</b><div style="margin:8px 0"><button data-m="sphere">Sphere</button> <button data-m="floor">Floor</button> <button data-m="flat">2D</button></div>
+<div id="ui"><b>__TITLE__</b> · __MATERIAL__<div style="margin:8px 0"><button data-m="sphere">Sphere</button> <button data-m="floor">Floor</button> <button data-m="flat">2D</button></div>
 <div id="sliders"></div><label>light turns<input type="checkbox" id="spin" checked></label><div id="maps"></div><div id="err"></div></div>
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 const SRC = {albedo:"__ALBEDO__", height:"__HEIGHT__", normal:"__NORMAL__", ao:"__AO__", roughness:"__ROUGHNESS__"};
 const R = new THREE.WebGLRenderer({antialias:true}); R.setPixelRatio(devicePixelRatio); R.setSize(innerWidth, innerHeight);
-R.toneMapping = THREE.ACESFilmicToneMapping; document.body.appendChild(R.domElement);
+R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 0.72; document.body.appendChild(R.domElement);
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1b1d22);
 const cam = new THREE.PerspectiveCamera(40, innerWidth/innerHeight, 0.05, 100), orbit = new OrbitControls(cam, R.domElement);
-scene.add(new THREE.HemisphereLight(0xbfd0ff, 0x403428, 0.9));
+scene.add(new THREE.HemisphereLight(0xbfd0ff, 0x403428, 0.4));
 const sun = new THREE.DirectionalLight(0xfff0dc, 2.6); scene.add(sun);
 const loader = new THREE.TextureLoader(), tex = {};
 for (const [k, url] of Object.entries(SRC)) {
@@ -28,12 +29,14 @@ for (const [k, url] of Object.entries(SRC)) {
   const i = document.createElement('img'); i.src = url; i.title = k; document.getElementById('maps').appendChild(i);
 }
 const mat = new THREE.MeshStandardMaterial({map:tex.albedo, normalMap:tex.normal || null, displacementMap:tex.height || null,
-  aoMap:tex.ao || null, roughnessMap:tex.roughness || null, roughness:1, metalness:0});
+  aoMap:tex.ao || null, roughnessMap:tex.roughness || null, roughness:1, metalness:__METAL__});
+// reflections to see: a metal with nothing around it renders black
+scene.environment = new THREE.PMREMGenerator(R).fromScene(new RoomEnvironment(), 0.04).texture;
 const sphere = new THREE.Mesh(new THREE.SphereGeometry(1, 384, 192), mat);
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(6, 6, 512, 512), mat); floor.rotation.x = -Math.PI/2;
 const flat = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshBasicMaterial({map:tex.albedo, toneMapped:false})); flat.rotation.x = -Math.PI/2;
 scene.add(sphere, floor, flat);
-const val = {normal:1, height:0.03, ao:0.8, roughness:1, repeat:3};
+const val = {normal:1, height:__DISP__, ao:0.8, roughness:1, repeat:3};
 const range = {normal:[0,3], height:[0,0.12], ao:[0,2], roughness:[0,1.4], repeat:[1,8]};
 let mode = 'sphere';
 function apply() {

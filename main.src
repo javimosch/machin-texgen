@@ -118,6 +118,28 @@ func score_json(m) (s) {
     s = "{\"x\":" + str(sx) + ",\"y\":" + str(sy) + "}"
 }
 
+// --material wins, else what gen or maps recorded beside the textures, else stone
+func material_for(dir) (m) {
+    name := opt("material", replace(bytes_str(read_file_bytes(dir + "/material")), "\n", ""))
+    if name == "" { name = "stone" }
+    m = material(name)
+}
+
+func remember(dir, name) { if write_file_bytes(dir + "/material", bytes(name)) < 0 { eprintln("warning: cannot record the material") } }
+
+func dir_of(path) (d) {
+    parts := split(path, "/")
+    d = "."
+    if len(parts) > 1 {
+        d = parts[0]
+        i := 1
+        for i < len(parts) - 1 {
+            d = d + "/" + parts[i]
+            i = i + 1
+        }
+    }
+}
+
 func cmd_gen() {
     subject := positional(1)
     if subject == "" { fail("usage: texgen gen \"<subject>\" [--size 3] [--model M] [--quality low|medium|high] [--res 1K|2K|4K] [--out DIR]") }
@@ -125,6 +147,8 @@ func cmd_gen() {
     dir := opt("out", slug(subject))
     mkdir(dir)
     path := dir + "/albedo.png"
+    mat := material(opt("material", "stone"))
+    remember(dir, mat.name)
     cost := request(prompt, "", path)
     m := img_load(path)
     img_save(m, path)
@@ -161,11 +185,13 @@ func cmd_seam() {
 
 func cmd_maps() {
     path := positional(1)
-    if path == "" { fail("usage: texgen maps <albedo> [--strength 2] [--out DIR]") }
+    if path == "" { fail("usage: texgen maps <albedo> [--material stone|wood|metal|fabric] [--strength N] [--out DIR]") }
     dir := opt("out", ".")
     mkdir(dir)
-    files := make_maps(img_load(path), num(opt("strength", "2")), dir)
-    println("{\"ok\":true,\"files\":" + json(files) + "}")
+    mat := material_for(dir_of(path))
+    files := make_maps(img_load(path), mat, num(opt("strength", str(mat.strength))), dir)
+    remember(dir, mat.name)
+    println("{\"ok\":true,\"material\":" + json(mat.name) + ",\"metalness\":" + str(mat.metal) + ",\"files\":" + json(files) + "}")
 }
 
 func main() {
@@ -183,6 +209,6 @@ func main() {
     } else if cmd == "spent" {
         println("{\"ok\":true,\"spent_usd\":" + str(spent()) + ",\"ledger\":" + json(ledger_path()) + "}")
     } else {
-        println("{\"tool\":\"texgen\",\"version\":\"0.0.1\",\"commands\":{\"gen\":\"<subject> [--size M] [--model openai/gpt-image-2|google/gemini-nano-banana-3] [--quality low] [--res 1K] [--out DIR] [--max-usd 1.0]\",\"seam\":\"<image> [--method blend|model] [--band 0.12] [--out FILE]\",\"maps\":\"<albedo> [--strength 2] [--out DIR]\",\"view\":\"<dir> [--albedo FILE] [--out FILE] [--strength 2]\",\"score\":\"<image>\",\"spent\":\"\"},\"env\":[\"OPENROUTER_API_KEY\",\"TEXGEN_LEDGER\"],\"output\":\"JSON on stdout\"}")
+        println("{\"tool\":\"texgen\",\"version\":\"0.0.1\",\"commands\":{\"gen\":\"<subject> [--size M] [--model openai/gpt-image-2|google/gemini-nano-banana-3] [--quality low] [--res 1K] [--out DIR] [--material stone|wood|metal|fabric] [--max-usd 1.0]\",\"seam\":\"<image> [--method blend|model] [--band 0.12] [--out FILE]\",\"maps\":\"<albedo> [--material stone|wood|metal|fabric] [--strength N] [--out DIR]\",\"view\":\"<dir> [--albedo FILE] [--out FILE] [--material stone|wood|metal|fabric] [--strength N]\",\"score\":\"<image>\",\"spent\":\"\"},\"env\":[\"OPENROUTER_API_KEY\",\"TEXGEN_LEDGER\"],\"output\":\"JSON on stdout\"}")
     }
 }
