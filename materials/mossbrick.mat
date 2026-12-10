@@ -1,0 +1,42 @@
+# weathered brick, grey mortar, moss growing from the joints
+material stone
+param moss 0.5
+b0 = bricks 7 20 0.16 0.18
+wx = noise 24 4 0.6
+wy = noise 28 4 0.6
+b = warp b0 wx wy 0.012
+tone = ramp b.id #7b3f30 #93503c #a45a43 #8d5748 #b06a50 #7f4a40 #9c6552
+blot = noise 18 5 0.65
+t1 = vary tone blot 0.65 1.35
+grit = noise 150 3 0.6
+t2 = vary t1 grit 0.75 1.25
+mn = noise 70 4 0.6
+mortar = ramp mn #6a645a #878075 #a19a8c
+col = over mortar t2 b.mask
+# moss: large patches, thicker in the joints
+patch = noise 3 6 0.62
+joint = sub 1 b
+jb = mul joint 0.16
+mm = add patch jb
+hi = sub 1.1 moss
+m0 = sub mm hi
+m1 = step m0 0.0 0.16
+clump = noise 90 4 0.65
+cl = step clump 0.25 0.7
+m2 = mul m1 cl
+m = mul m2 0.85
+mc = noise 40 4 0.65
+green = ramp mc #26260f #3d3a18 #56511f #6e6228
+col2 = over col green m
+albedo col2
+body = mul b 0.8
+rough1 = mul blot 0.16
+h1 = add body rough1
+gr = mul grit 0.07
+h2 = add h1 gr
+puff = mul m clump
+pf = mul puff 0.22
+h3 = add h2 pf
+height h3
+r = mix 0.85 0.97 m
+rough r

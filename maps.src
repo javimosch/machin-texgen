@@ -102,8 +102,25 @@ func make_maps(a, mat, strength, dir) (files) {
         gray_set(height, i, v)
         i = i + 1
     }
+    normal, ao := relief(hf, w, h, strength)
+    rough := img_new(w, h)
+    i := 0
+    for i < n {
+        gray_set(rough, i, mat.rough - (fget(hf, i) - 0.5) * mat.swing)
+        i = i + 1
+    }
+    img_save(height, dir + "/height.png")
+    img_save(normal, dir + "/normal.png")
+    img_save(ao, dir + "/ao.png")
+    img_save(rough, dir + "/roughness.png")
+    files = []string{dir + "/height.png", dir + "/normal.png", dir + "/ao.png", dir + "/roughness.png"}
+}
+
+// normal and ambient occlusion from a 0..1 height field
+func relief(hf, w, h, strength) (normal, ao) {
+    n := w * h
     // normal (OpenGL convention, +Y up) from the height gradient
-    normal := img_new(w, h)
+    normal = img_new(w, h)
     s := strength * float(w) / 256.0
     y := 0
     for y < h {
@@ -120,19 +137,12 @@ func make_maps(a, mat, strength, dir) (files) {
         y = y + 1
     }
     around := blur(hf, w, h, 2 + w / 100)
-    ao := img_new(w, h)
-    rough := img_new(w, h)
+    ao = img_new(w, h)
     i := 0
     for i < n {
         cav := fget(around, i) - fget(hf, i)
         if cav < 0.0 { cav = 0.0 }
         gray_set(ao, i, 1.0 - cav * 2.2)
-        gray_set(rough, i, mat.rough - (fget(hf, i) - 0.5) * mat.swing)
         i = i + 1
     }
-    img_save(height, dir + "/height.png")
-    img_save(normal, dir + "/normal.png")
-    img_save(ao, dir + "/ao.png")
-    img_save(rough, dir + "/roughness.png")
-    files = []string{dir + "/height.png", dir + "/normal.png", dir + "/ao.png", dir + "/roughness.png"}
 }

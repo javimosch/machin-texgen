@@ -16,6 +16,15 @@ roughness, metalness and the preview displacement. Metalness is one value for th
 Every command prints one JSON object. Spend is added to `~/.texgen-ledger` (`TEXGEN_LEDGER`); `gen` stops at `--max-usd` (default 1).
 Put a limit on the key too.
 
+## Procedural materials
+    ./texgen palette ref.png --n 7        # colours of a reference image, dark to light
+    ./texgen render materials/mossbrick.mat --out out/brick --seed 3 --set moss=0.8     # free, tiles, exact maps
+    ./texgen view out/brick
+
+A `.mat` file is one statement per line: `name = op args` over tiling fields, then `albedo`, `height`, `rough`, `material`, `param`.
+Ops: `noise stones bricks herringbone grain warp add sub mul max min top mix step light rand ramp vary over`.
+The idea: an image model paints a reference once, an agent writes a `.mat` that reproduces it, and every later edit is free.
+
 ## Measured (2026-12-10, 1024 px, two materials, one run each)
 | call | cost |
 |---|---|

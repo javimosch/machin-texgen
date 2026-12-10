@@ -1,0 +1,34 @@
+# river gravel: three sizes of stones, the highest wins
+material stone
+param size 24
+a = stones size 0.6 1
+b = stones 44 0.68 2
+c = stones 90 0.74 3
+fine = mul c 0.45
+fine.id = add c.id 0
+fine.mask = add c.mask 0
+fine.dome = add c.dome 0
+mid = mul b 0.72
+mid.id = add b.id 0
+mid.mask = add b.mask 0
+mid.dome = add b.dome 0
+ab = top a mid
+s = top ab fine
+tone = ramp s.id #3f3a36 #6f6862 #8a837a #8a7260 #9d978e #6d7078 #b0aca4 #d8d4cb
+speck = noise 160 3 0.6
+tone2 = vary tone speck 0.85 1.15
+shade = step s.dome 0.1 1.0
+tone3 = vary tone2 shade 0.42 1.08
+dirt = noise 90 3 0.6
+ground = ramp dirt #26221e #46413a #666056
+lit = light s 1.7
+lit1 = max lit 0.65
+lit2 = min lit1 1.3
+tone4 = vary tone3 lit2 0.0 1.0
+col = over ground tone4 s.mask
+albedo col
+bump = mul speck 0.04
+h = add s bump
+height h
+r = mix 0.95 0.7 s.mask
+rough r

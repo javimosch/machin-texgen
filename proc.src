@@ -1,0 +1,656 @@
+// Procedural materials: a line-based file an agent can write and edit. Every field is a w*h f32 plane that tiles.
+//   name = op args...      outputs: albedo NAME, height NAME, rough NAME; material stone|wood|metal|fabric; param NAME VALUE
+type Ctx struct {
+    n int
+    w int
+    seed int
+    f map[string]int      // scalar fields
+    c map[string]int      // colour fields (3 planes)
+    p map[string]string   // params
+}
+
+func plane(n) (p) { p = alloc(n * 4) }
+
+func fill(n, v) (p) {
+    p = plane(n)
+    i := 0
+    for i < n {
+        poke_f32(p, i * 4, v)
+        i = i + 1
+    }
+}
+
+// 0..1 from integers, stable for a seed
+func hash(a, b, c) (v) {
+    x := sin(float(a) * 127.1 + float(b) * 311.7 + float(c) * 74.7) * 43758.5453
+    v = x - floor(x)
+}
+
+func numarg(x, t) (v) {
+    s := t
+    if has(x.p, t) { s = x.p[t] }
+    v = num(s)
+}
+
+func field(x, t) (p) {
+    if has(x.f, t) {
+        p = x.f[t]
+    } else {
+        p = fill(x.n, numarg(x, t))
+    }
+}
+
+func colour(x, t) (p) {
+    if has(x.c, t) {
+        p = x.c[t]
+    } else if index(t, "#") == 0 {
+        p = alloc(x.n * 12)
+        r := hexbyte(t, 1)
+        g := hexbyte(t, 3)
+        b := hexbyte(t, 5)
+        i := 0
+        for i < x.n {
+            poke_f32(p, i * 12, r)
+            poke_f32(p, i * 12 + 4, g)
+            poke_f32(p, i * 12 + 8, b)
+            i = i + 1
+        }
+    } else {
+        fail("unknown colour: " + t)
+    }
+}
+
+func hexbyte(s, at) (v) {
+    d := "0123456789abcdef"
+    if len(s) < 7 { fail("colour must be #rrggbb: " + s) }
+    a := index(d, substr(s, at, at + 1))
+    b := index(d, substr(s, at + 1, at + 2))
+    if a < 0 || b < 0 { fail("bad colour (lower case hex): " + s) }
+    v = float(a * 16 + b) / 255.0
+}
+
+// value noise on a periodic lattice
+func value_noise(lat, px, py, u, v) (o) {
+    fx := u * float(px)
+    fy := v * float(py)
+    x0 := int(floor(fx))
+    y0 := int(floor(fy))
+    tx := smooth(fx - float(x0))
+    ty := smooth(fy - float(y0))
+    xa := wrap(x0, px)
+    xb := wrap(x0 + 1, px)
+    ya := wrap(y0, py)
+    yb := wrap(y0 + 1, py)
+    a := fget(lat, ya * px + xa) * (1.0 - tx) + fget(lat, ya * px + xb) * tx
+    b := fget(lat, yb * px + xa) * (1.0 - tx) + fget(lat, yb * px + xb) * tx
+    o = a * (1.0 - ty) + b * ty
+}
+
+func lattice(px, py, salt) (l) {
+    l = plane(px * py)
+    i := 0
+    for i < px * py {
+        poke_f32(l, i * 4, hash(i % px, i / px, salt))
+        i = i + 1
+    }
+}
+
+// fractal noise at (u,v) plane coordinates, written into out
+func fbm(x, out, us, vs, px, py, octaves, gain, salt) {
+    amp := 1.0
+    total := 0.0
+    o := 0
+    for o < octaves {
+        lat := lattice(px, py, salt + o * 131)
+        i := 0
+        for i < x.n {
+            poke_f32(out, i * 4, fget(out, i) + amp * value_noise(lat, px, py, fget(us, i), fget(vs, i)))
+            i = i + 1
+        }
+        free(lat)
+        total = total + amp
+        amp = amp * gain
+        px = px * 2
+        py = py * 2
+        o = o + 1
+    }
+    i := 0
+    for i < x.n {
+        poke_f32(out, i * 4, fget(out, i) / total)
+        i = i + 1
+    }
+}
+
+func coords(x) (us, vs) {
+    us = plane(x.n)
+    vs = plane(x.n)
+    i := 0
+    for i < x.n {
+        poke_f32(us, i * 4, float(i % x.w) / float(x.w))
+        poke_f32(vs, i * 4, float(i / x.w) / float(x.w))
+        i = i + 1
+    }
+}
+
+// scattered rounded stones, one per grid cell, the highest wins
+func stones(x, name, grid, radius, salt) {
+    hf := plane(x.n)
+    id := plane(x.n)
+    mask := plane(x.n)
+    dome := plane(x.n)
+    i := 0
+    for i < x.n {
+        gx := float(i % x.w) / float(x.w) * float(grid)
+        gy := float(i / x.w) / float(x.w) * float(grid)
+        cx := int(floor(gx))
+        cy := int(floor(gy))
+        best := 0.0
+        who := 0.0
+        round := 0.0
+        dy := 0 - 1
+        for dy <= 1 {
+            dx := 0 - 1
+            for dx <= 1 {
+                kx := wrap(cx + dx, grid)
+                ky := wrap(cy + dy, grid)
+                ox := float(cx + dx) + hash(kx, ky, salt)
+                oy := float(cy + dy) + hash(kx, ky, salt + 1)
+                r := radius * (0.55 + 0.75 * hash(kx, ky, salt + 2))
+                ang := hash(kx, ky, salt + 3) * 6.2831853
+                el := 0.65 + 0.35 * hash(kx, ky, salt + 4)
+                ca := sin(ang + 1.5707963)
+                sa := sin(ang)
+                ax := (gx - ox) * ca + (gy - oy) * sa
+                ay := ((gy - oy) * ca - (gx - ox) * sa) / el
+                d := (ax * ax + ay * ay) / (r * r)
+                if d < 1.0 {
+                    z := sqrt(1.0 - d) * (0.45 + 0.55 * hash(kx, ky, salt + 5))
+                    if z > best {
+                        best = z
+                        round = sqrt(1.0 - d)
+                        who = hash(kx, ky, salt + 6)
+                    }
+                }
+                dx = dx + 1
+            }
+            dy = dy + 1
+        }
+        poke_f32(hf, i * 4, best)
+        poke_f32(id, i * 4, who)
+        poke_f32(dome, i * 4, round)
+        if best > 0.0 { poke_f32(mask, i * 4, smooth(best * 8.0)) }
+        i = i + 1
+    }
+    x.f[name] = hf
+    x.f[name + ".id"] = id
+    x.f[name + ".mask"] = mask
+    x.f[name + ".dome"] = dome
+}
+
+// one cell of a brick-like layout: (a, b) position in the piece in "width" units, (la, lb) its size
+func piece(x, name, planes, i, a, b, la, lb, gap, bevel, k1, k2) {
+    d := a
+    if la - a < d { d = la - a }
+    if b < d { d = b }
+    if lb - b < d { d = lb - b }
+    inside := smooth((d - gap * 0.5) / (bevel + 0.0001))
+    poke_f32(planes[0], i * 4, inside)
+    poke_f32(planes[1], i * 4, hash(k1, k2, x.seed * 17 + 5))
+    m := 0.0
+    if d > gap * 0.5 { m = 1.0 }
+    poke_f32(planes[2], i * 4, m)
+    poke_f32(planes[3], i * 4, a / la)
+    poke_f32(planes[4], i * 4, b / lb)
+}
+
+func pieces(x, name) (pl) {
+    pl = []int{plane(x.n), plane(x.n), plane(x.n), plane(x.n), plane(x.n)}
+    x.f[name] = pl[0]
+    x.f[name + ".id"] = pl[1]
+    x.f[name + ".mask"] = pl[2]
+    x.f[name + ".u"] = pl[3]
+    x.f[name + ".v"] = pl[4]
+}
+
+// running bond; gap and bevel are fractions of a brick's height; rows must be even to tile
+func bricks(x, name, cols, rows, gap, bevel) {
+    if rows % 2 != 0 { fail("bricks: rows must be even") }
+    pl := pieces(x, name)
+    ratio := float(rows) / float(cols)
+    i := 0
+    for i < x.n {
+        gy := float(i / x.w) / float(x.w) * float(rows)
+        row := int(floor(gy))
+        gx := float(i % x.w) / float(x.w) * float(cols) + 0.5 * float(row % 2)
+        col := int(floor(gx))
+        piece(x, name, pl, i, (gx - float(col)) * ratio, gy - float(row), ratio, 1.0, gap, bevel, wrap(col, cols), row)
+        i = i + 1
+    }
+}
+
+// herringbone at 45 degrees, planks n widths long; p (planks across the diagonal) must be a multiple of n to tile
+func herringbone(x, name, p, n, gap, bevel) {
+    if p % n != 0 { fail("herringbone: the first number must be a multiple of the plank length") }
+    pl := pieces(x, name)
+    i := 0
+    for i < x.n {
+        u := float(i % x.w) / float(x.w)
+        v := float(i / x.w) / float(x.w)
+        gx := (u + v) * float(p)
+        gy := (v - u) * float(p)
+        cx := int(floor(gx))
+        cy := int(floor(gy))
+        m := wrap(cx - cy, 2 * n)
+        ox := cx
+        oy := cy
+        flat := m < n
+        if flat { ox = cx - m } else { oy = cy - (2 * n - 1 - m) }
+        k1 := wrap(ox - oy, 2 * p)
+        k2 := wrap(ox + oy, 2 * p)
+        if flat {
+            piece(x, name, pl, i, gx - float(ox), gy - float(oy), float(n), 1.0, gap, bevel, k1, k2)
+        } else {
+            piece(x, name, pl, i, gy - float(oy), gx - float(ox), float(n), 1.0, gap, bevel, k1, k2 + 7919)
+        }
+        i = i + 1
+    }
+}
+
+// wood-like grain along each piece, shifted per piece
+func grain(x, name, base, fu, fv, octaves) {
+    us := plane(x.n)
+    vs := plane(x.n)
+    i := 0
+    for i < x.n {
+        id := fget(x.f[base + ".id"], i)
+        wob := sin(fget(x.f[base + ".u"], i) * 9.0 + id * 40.0) * 0.012
+        poke_f32(us, i * 4, fget(x.f[base + ".u"], i) + id * 7.31)
+        poke_f32(vs, i * 4, fget(x.f[base + ".v"], i) + wob + id * 3.17)
+        i = i + 1
+    }
+    out := plane(x.n)
+    fbm(x, out, us, vs, fu, fv, octaves, 0.6, x.seed * 29 + namesalt(name))
+    x.f[name] = out
+    free(us)
+    free(vs)
+}
+
+func move(x, from, to, ix) {
+    if has(x.f, from) {
+        old := x.f[from]
+        out := plane(x.n)
+        j := 0
+        for j < x.n {
+            poke_f32(out, j * 4, fget(old, peek_i32(ix, j * 4)))
+            j = j + 1
+        }
+        x.f[to] = out
+    }
+}
+
+// displace a field (and its .id .mask .u .v) by two noise fields
+func warp(x, name, src, wx, wy, amount) {
+    ix := alloc(x.n * 4)
+    i := 0
+    for i < x.n {
+        sx := wrap(i % x.w + int(floor((fget(wx, i) - 0.5) * amount * float(x.w) + 0.5)), x.w)
+        sy := wrap(i / x.w + int(floor((fget(wy, i) - 0.5) * amount * float(x.w) + 0.5)), x.w)
+        poke_i32(ix, i * 4, sy * x.w + sx)
+        i = i + 1
+    }
+    move(x, "" + src, "" + name, ix)
+    move(x, src + ".id", name + ".id", ix)
+    move(x, src + ".mask", name + ".mask", ix)
+    move(x, src + ".u", name + ".u", ix)
+    move(x, src + ".v", name + ".v", ix)
+    free(ix)
+}
+
+func binop(x, op, a, b) (out) {
+    out = plane(x.n)
+    i := 0
+    for i < x.n {
+        p := fget(a, i)
+        q := fget(b, i)
+        v := p + q
+        if op == "sub" {
+            v = p - q
+        } else if op == "mul" {
+            v = p * q
+        } else if op == "max" {
+            if q > p { v = q } else { v = p }
+        } else if op == "min" {
+            if q < p { v = q } else { v = p }
+        }
+        poke_f32(out, i * 4, v)
+        i = i + 1
+    }
+}
+
+// a stable number from a name, so a noise keeps its pattern when other lines are added
+func namesalt(s) (v) {
+    abc := "abcdefghijklmnopqrstuvwxyz0123456789_."
+    v = 0
+    i := 0
+    for i < len(s) {
+        v = (v * 41 + index(abc, substr(s, i, i + 1)) + 2) % 99991
+        i = i + 1
+    }
+}
+
+func need(t, k, line) { if len(t) != k { fail("wrong number of arguments in: " + line) } }
+
+func eval(x, name, t, line) {
+    op := t[0]
+    if op == "noise" {
+        need(t, 4, line)
+        us, vs := coords(x)
+        out := plane(x.n)
+        f := int(numarg(x, t[1]))
+        fbm(x, out, us, vs, f, f, int(numarg(x, t[2])), numarg(x, t[3]), x.seed * 53 + namesalt(name))
+        x.f[name] = out
+        free(us)
+        free(vs)
+    } else if op == "stones" {
+        need(t, 4, line)
+        stones(x, name, int(numarg(x, t[1])), numarg(x, t[2]), x.seed * 101 + int(numarg(x, t[3])) * 9973)
+    } else if op == "bricks" {
+        need(t, 5, line)
+        bricks(x, name, int(numarg(x, t[1])), int(numarg(x, t[2])), numarg(x, t[3]), numarg(x, t[4]))
+    } else if op == "herringbone" {
+        need(t, 5, line)
+        herringbone(x, name, int(numarg(x, t[1])), int(numarg(x, t[2])), numarg(x, t[3]), numarg(x, t[4]))
+    } else if op == "grain" {
+        need(t, 5, line)
+        grain(x, name, t[1], int(numarg(x, t[2])), int(numarg(x, t[3])), int(numarg(x, t[4])))
+    } else if op == "warp" {
+        need(t, 5, line)
+        warp(x, name, t[1], field(x, t[2]), field(x, t[3]), numarg(x, t[4]))
+    } else if op == "add" || op == "sub" || op == "mul" || op == "max" || op == "min" {
+        need(t, 3, line)
+        x.f[name] = binop(x, op, field(x, t[1]), field(x, t[2]))
+    } else if op == "top" {
+        need(t, 3, line)
+        a := field(x, t[1])
+        b := field(x, t[2])
+        out := binop(x, "max", a, b)
+        id := plane(x.n)
+        mask := binop(x, "max", field(x, t[1] + ".mask"), field(x, t[2] + ".mask"))
+        ia := field(x, t[1] + ".id")
+        ib := field(x, t[2] + ".id")
+        i := 0
+        for i < x.n {
+            if fget(b, i) > fget(a, i) { poke_f32(id, i * 4, fget(ib, i)) } else { poke_f32(id, i * 4, fget(ia, i)) }
+            i = i + 1
+        }
+        x.f[name] = out
+        x.f[name + ".id"] = id
+        x.f[name + ".mask"] = mask
+        pick := plane(x.n)
+        da := field(x, t[1] + ".dome")
+        db := field(x, t[2] + ".dome")
+        j := 0
+        for j < x.n {
+            if fget(b, j) > fget(a, j) { poke_f32(pick, j * 4, fget(db, j)) } else { poke_f32(pick, j * 4, fget(da, j)) }
+            j = j + 1
+        }
+        x.f[name + ".dome"] = pick
+    } else if op == "mix" {
+        need(t, 4, line)
+        a := field(x, t[1])
+        b := field(x, t[2])
+        m := field(x, t[3])
+        out := plane(x.n)
+        i := 0
+        for i < x.n {
+            poke_f32(out, i * 4, fget(a, i) + (fget(b, i) - fget(a, i)) * fget(m, i))
+            i = i + 1
+        }
+        x.f[name] = out
+    } else if op == "light" {
+        // soft light from the top left baked into the colour: 1 on flat ground, more or less on slopes
+        need(t, 3, line)
+        a := field(x, t[1])
+        gain := numarg(x, t[2]) * float(x.w) / 256.0
+        out := plane(x.n)
+        i := 0
+        for i < x.n {
+            col := i % x.w
+            row := i / x.w
+            back := fget(a, wrap(row - 1, x.w) * x.w + wrap(col - 1, x.w))
+            front := fget(a, wrap(row + 1, x.w) * x.w + wrap(col + 1, x.w))
+            poke_f32(out, i * 4, 1.0 + (front - back) * gain)
+            i = i + 1
+        }
+        x.f[name] = out
+    } else if op == "step" {
+        need(t, 4, line)
+        a := field(x, t[1])
+        lo := numarg(x, t[2])
+        hi := numarg(x, t[3])
+        out := plane(x.n)
+        i := 0
+        for i < x.n {
+            poke_f32(out, i * 4, smooth((fget(a, i) - lo) / (hi - lo + 0.0001)))
+            i = i + 1
+        }
+        x.f[name] = out
+    } else if op == "rand" {
+        need(t, 3, line)
+        a := field(x, t[1])
+        salt := int(numarg(x, t[2]))
+        out := plane(x.n)
+        i := 0
+        for i < x.n {
+            poke_f32(out, i * 4, hash(int(fget(a, i) * 100000.0), salt, 3))
+            i = i + 1
+        }
+        x.f[name] = out
+    } else if op == "ramp" {
+        if len(t) < 4 { fail("ramp needs a field and two colours or more: " + line) }
+        a := field(x, t[1])
+        stops := []float{}
+        k := 2
+        for k < len(t) {
+            stops = append(stops, hexbyte(t[k], 1))
+            stops = append(stops, hexbyte(t[k], 3))
+            stops = append(stops, hexbyte(t[k], 5))
+            k = k + 1
+        }
+        last := len(t) - 3
+        out := alloc(x.n * 12)
+        i := 0
+        for i < x.n {
+            v := fget(a, i)
+            if v < 0.0 { v = 0.0 }
+            if v > 1.0 { v = 1.0 }
+            s := v * float(last)
+            j := int(s)
+            if j >= last { j = last - 1 }
+            frac := s - float(j)
+            ch := 0
+            for ch < 3 {
+                poke_f32(out, i * 12 + ch * 4, stops[j * 3 + ch] * (1.0 - frac) + stops[(j + 1) * 3 + ch] * frac)
+                ch = ch + 1
+            }
+            i = i + 1
+        }
+        x.c[name] = out
+    } else if op == "vary" {
+        need(t, 5, line)
+        a := colour(x, t[1])
+        m := field(x, t[2])
+        lo := numarg(x, t[3])
+        hi := numarg(x, t[4])
+        out := alloc(x.n * 12)
+        i := 0
+        for i < x.n * 3 {
+            poke_f32(out, i * 4, fget(a, i) * (lo + (hi - lo) * fget(m, i / 3)))
+            i = i + 1
+        }
+        x.c[name] = out
+    } else if op == "over" {
+        need(t, 4, line)
+        a := colour(x, t[1])
+        b := colour(x, t[2])
+        m := field(x, t[3])
+        out := alloc(x.n * 12)
+        i := 0
+        for i < x.n * 3 {
+            cover := fget(m, i / 3)
+            if cover < 0.0 { cover = 0.0 }
+            if cover > 1.0 { cover = 1.0 }
+            poke_f32(out, i * 4, fget(a, i) * (1.0 - cover) + fget(b, i) * cover)
+            i = i + 1
+        }
+        x.c[name] = out
+    } else {
+        fail("unknown op in: " + line)
+    }
+}
+
+func cmd_render() {
+    path := positional(1)
+    src := bytes_str(read_file_bytes(path))
+    if src == "" { fail("usage: texgen render <file.mat> [--out DIR] [--seed N] [--size 1024] [--set name=value]") }
+    t0 := now_ms()
+    w := int(num(opt("size", "1024")))
+    x := Ctx{w * w, w, int(num(opt("seed", "1"))), make(map[string]int), make(map[string]int), make(map[string]string)}
+    // --set may be repeated and wins over the file's param lines
+    set := make(map[string]string)
+    a := args()
+    i := 1
+    for i < len(a) - 1 {
+        if a[i] == "--set" {
+            kv := split(a[i + 1], "=")
+            if len(kv) != 2 { fail("--set takes name=value") }
+            set[kv[0]] = kv[1]
+        }
+        i = i + 1
+    }
+    albedo := ""
+    height := ""
+    rough := ""
+    mname := "stone"
+    lines := split(src, "\n")
+    l := 0
+    for l < len(lines) {
+        words := split(trim(lines[l]), " ")
+        t := []string{}
+        k := 0
+        for k < len(words) {
+            if words[k] != "" { t = append(t, words[k]) }
+            k = k + 1
+        }
+        if len(t) == 0 || index(t[0], "#") == 0 {
+        } else if t[0] == "param" {
+            x.p[t[1]] = t[2]
+            if has(set, t[1]) { x.p[t[1]] = set[t[1]] }
+        } else if t[0] == "albedo" {
+            albedo = t[1]
+        } else if t[0] == "height" {
+            height = t[1]
+        } else if t[0] == "rough" {
+            rough = t[1]
+        } else if t[0] == "material" {
+            mname = t[1]
+        } else if len(t) > 2 && t[1] == "=" {
+            rest := []string{}
+            k = 2
+            for k < len(t) {
+                rest = append(rest, t[k])
+                k = k + 1
+            }
+            eval(x, t[0], rest, lines[l])
+        } else {
+            fail("cannot read line: " + lines[l])
+        }
+        l = l + 1
+    }
+    if albedo == "" || height == "" { fail("the file needs an `albedo NAME` and a `height NAME` line") }
+    mat := material(mname)
+    dir := opt("out", replace(path, ".mat", ""))
+    mkdir(dir)
+    col := colour(x, albedo)
+    hf := field(x, height)
+    img := img_new(w, w)
+    hm := img_new(w, w)
+    rm := img_new(w, w)
+    rf := fill(x.n, mat.rough)
+    if rough != "" { rf = field(x, rough) }
+    i = 0
+    for i < x.n * 3 {
+        setpx(img, (i / 3) % w, (i / 3) / w, i % 3, int(fget(col, i) * 255.0 + 0.5))
+        i = i + 1
+    }
+    i = 0
+    for i < x.n {
+        gray_set(hm, i, fget(hf, i))
+        gray_set(rm, i, fget(rf, i))
+        i = i + 1
+    }
+    normal, ao := relief(hf, w, w, num(opt("strength", str(mat.strength))))
+    img_save(img, dir + "/albedo.png")
+    img_save(hm, dir + "/height.png")
+    img_save(normal, dir + "/normal.png")
+    img_save(ao, dir + "/ao.png")
+    img_save(rm, dir + "/roughness.png")
+    remember(dir, mat.name)
+    if write_file_bytes(dir + "/procedural", bytes(path)) < 0 { fail("cannot write in " + dir) }
+    println("{\"ok\":true,\"dir\":" + json(dir) + ",\"seed\":" + str(x.seed) + ",\"size\":" + str(w) + ",\"seam\":" + score_json(img) + ",\"cost_usd\":0,\"ms\":" + str(now_ms() - t0) + "}")
+}
+
+// the colours of a reference image, dark to light, for ramps
+func cmd_palette() {
+    m := img_load(positional(1))
+    k := int(num(opt("n", "5")))
+    count := []int{}
+    sum := []int{}
+    i := 0
+    for i < 256 {
+        count = append(count, 0)
+        sum = append(sum, 0)
+        sum = append(sum, 0)
+        sum = append(sum, 0)
+        i = i + 1
+    }
+    i = 0
+    for i < m.w * m.h {
+        r := peek_u8(m.p, i * 3)
+        g := peek_u8(m.p, i * 3 + 1)
+        b := peek_u8(m.p, i * 3 + 2)
+        l := (r * 299 + g * 587 + b * 114) / 1000
+        count[l] = count[l] + 1
+        sum[l * 3] = sum[l * 3] + r
+        sum[l * 3 + 1] = sum[l * 3 + 1] + g
+        sum[l * 3 + 2] = sum[l * 3 + 2] + b
+        i = i + 1
+    }
+    out := []string{}
+    part := m.w * m.h / k
+    n := 0
+    rs := 0
+    gs := 0
+    bs := 0
+    l := 0
+    for l < 256 {
+        n = n + count[l]
+        rs = rs + sum[l * 3]
+        gs = gs + sum[l * 3 + 1]
+        bs = bs + sum[l * 3 + 2]
+        if n >= part || (l == 255 && n > 0) {
+            out = append(out, "#" + hex2(rs / n) + hex2(gs / n) + hex2(bs / n))
+            n = 0
+            rs = 0
+            gs = 0
+            bs = 0
+        }
+        l = l + 1
+    }
+    println("{\"ok\":true,\"palette\":" + json(out) + "}")
+}
+
+func hex2(v) (s) {
+    d := "0123456789abcdef"
+    s = substr(d, v / 16, v / 16 + 1) + substr(d, v % 16, v % 16 + 1)
+}

@@ -20,22 +20,26 @@ func cmd_view() {
     if albedo == "" { fail("no albedo in " + dir + " (use --albedo FILE)") }
     a := data_uri(albedo)
     if a == "" { fail("cannot read " + albedo) }
-    // maps made from an older albedo would be misleading, so they are made again here
-    mkdir(dir + "/maps")
     mat := material_for(dir)
     remember(dir, mat.name)
-    make_maps(img_load(albedo), mat, num(opt("strength", str(mat.strength))), dir + "/maps")
+    // a rendered material has exact maps in the folder; otherwise estimate them from this albedo (never stale ones)
+    maps := dir
+    if len(read_file_bytes(dir + "/procedural")) == 0 || opt("albedo", "") != "" {
+        maps = dir + "/maps"
+        mkdir(maps)
+        make_maps(img_load(albedo), mat, num(opt("strength", str(mat.strength))), maps)
+    }
     html := view_template()
     html = replace(html, "__TITLE__", replace(replace(albedo, "<", ""), ">", ""))
     html = replace(html, "__ALBEDO__", a)
     html = replace(html, "__METAL__", str(mat.metal))
     html = replace(html, "__DISP__", str(mat.disp))
     html = replace(html, "__MATERIAL__", mat.name)
-    html = replace(html, "__HEIGHT__", data_uri(dir + "/maps/height.png"))
-    html = replace(html, "__NORMAL__", data_uri(dir + "/maps/normal.png"))
-    html = replace(html, "__AO__", data_uri(dir + "/maps/ao.png"))
-    html = replace(html, "__ROUGHNESS__", data_uri(dir + "/maps/roughness.png"))
+    html = replace(html, "__HEIGHT__", data_uri(maps + "/height.png"))
+    html = replace(html, "__NORMAL__", data_uri(maps + "/normal.png"))
+    html = replace(html, "__AO__", data_uri(maps + "/ao.png"))
+    html = replace(html, "__ROUGHNESS__", data_uri(maps + "/roughness.png"))
     out := opt("out", dir + "/view.html")
     if write_file_bytes(out, bytes(html)) < 0 { fail("cannot write " + out) }
-    println("{\"ok\":true,\"page\":" + json(out) + ",\"material\":" + json(mat.name) + ",\"albedo\":" + json(albedo) + ",\"maps\":" + json(dir + "/maps") + "}")
+    println("{\"ok\":true,\"page\":" + json(out) + ",\"material\":" + json(mat.name) + ",\"albedo\":" + json(albedo) + ",\"maps\":" + json(maps) + "}")
 }
