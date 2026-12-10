@@ -564,7 +564,7 @@ func stick(x, out, ax, ay, bx, by, ra, rb, z, tag, ua, ub) {
 }
 
 // one leaf centred on (cx, cy), `ln` by `wd` pixels, turned by `turn`; out[5] is the midrib and veins
-func leaf(x, out, cx, cy, ln, wd, turn, z, tag, curl) {
+func leaf(x, out, cx, cy, ln, wd, turn, z, tag, curl, shape, holes) {
     ca := sin(turn + 1.5707963)
     sa := sin(turn)
     reach := int(ln * 0.5 + wd * 0.5) + 2
@@ -578,7 +578,26 @@ func leaf(x, out, cx, cy, ln, wd, turn, z, tag, curl) {
                 // the blade is bent sideways by `curl`, narrow at the tip, with a toothed edge
                 lv := (float(yy) * ca - float(xx) * sa) - curl * wd * (belly - 0.6)
                 half := wd * 0.5 * sqrt(belly) * (1.15 - 0.5 * lu) * (1.0 + 0.06 * sin(lu * 55.0))
-                if abs(lv) < half {
+                if shape == 1 { half = wd * 0.5 * sqrt(1.0 - (2.0 * lu - 1.0) * (2.0 * lu - 1.0)) }
+                if shape == 2 { half = wd * 0.55 * sqrt(belly) * (0.55 + 0.45 * abs(sin(lu * 11.5 + tag * 2.0))) }
+                // ragged holes eaten out of the blade
+                // a few round holes of uneven size, not on every leaf
+                bitten := false
+                if holes > 0.0 {
+                    hx := lu * 6.0
+                    hy := lv / wd * 6.0 + 3.0
+                    ix := int(floor(hx))
+                    iy := int(floor(hy))
+                    key := int(tag * 9973.0) + ix * 31 + iy * 131
+                    if hash(key, 11, 5) < holes * 0.22 {
+                        ex := hx - float(ix) - 0.3 - 0.4 * hash(key, 12, 5)
+                        ey := hy - float(iy) - 0.3 - 0.4 * hash(key, 13, 5)
+                        rr := 0.08 + 0.27 * hash(key, 14, 5)
+                        wobble := 1.0 + 0.35 * sin(hx * 17.0 + hy * 13.0)
+                        bitten = ex * ex + ey * ey < rr * rr * wobble
+                    }
+                }
+                if abs(lv) < half && !bitten {
                     at := wrap(int(floor(cy)) + yy, x.w) * x.w + wrap(int(floor(cx)) + xx, x.w)
                     side := lv / (half + 0.001)
                     zz := z * (0.8 + 0.2 * (1.0 - side * side)) + 0.08 * z * (side * side) * lu
@@ -596,6 +615,18 @@ func leaf(x, out, cx, cy, ln, wd, turn, z, tag, curl) {
                             if abs(phase - floor(phase) - 0.5) < 0.06 { vein = 0.55 * (1.0 - abs(side)) }
                         }
                         poke_f32(out[5], at * 4, vein)
+                        // soft round blotches, a few per leaf
+                        mx := lu * 5.0
+                        my := lv / wd * 5.0 + 2.5
+                        spotkey := int(tag * 7919.0) + int(floor(mx)) * 37 + int(floor(my)) * 149
+                        blot := 0.0
+                        if hash(spotkey, 21, 5) < 0.3 {
+                            gx := mx - floor(mx) - 0.35 - 0.3 * hash(spotkey, 22, 5)
+                            gy := my - floor(my) - 0.35 - 0.3 * hash(spotkey, 23, 5)
+                            gr := 0.1 + 0.25 * hash(spotkey, 24, 5)
+                            blot = smooth((1.0 - (gx * gx + gy * gy) / (gr * gr)) * 1.5)
+                        }
+                        poke_f32(out[6], at * 4, blot)
                     }
                 }
             }
@@ -605,10 +636,14 @@ func leaf(x, out, cx, cy, ln, wd, turn, z, tag, curl) {
     }
 }
 
-// leaves or twigs strewn over the square: one try per grid cell with probability `chance`; `long` and `wide` in cell units
-func scatter(x, name, kind, grid, chance, long, wide, salt) {
-    if kind != "leaf" && kind != "twig" { fail("scatter: the kind must be leaf or twig, got " + kind) }
-    out := []int{plane(x.n), plane(x.n), plane(x.n), plane(x.n), plane(x.n), plane(x.n)}
+// leaves, needles or twigs strewn over the square: one try per grid cell with probability `chance`; `long` and `wide` in cell units
+func scatter(x, name, kind, grid, chance, long, wide, salt, holes) {
+    shape := 0 - 1
+    if kind == "leaf" { shape = 0 }
+    if kind == "oval" { shape = 1 }
+    if kind == "lobed" { shape = 2 }
+    if shape < 0 && kind != "twig" && kind != "needle" { fail("scatter: the kind must be leaf, oval, lobed, needle, twig or cutout, got " + kind) }
+    out := []int{plane(x.n), plane(x.n), plane(x.n), plane(x.n), plane(x.n), plane(x.n), plane(x.n)}
     cellpx := float(x.w) / float(grid)
     cell := 0
     for cell < grid * grid {
@@ -624,8 +659,19 @@ func scatter(x, name, kind, grid, chance, long, wide, salt) {
             bow := hash(kx, ky, salt + 7) - 0.5
             ln := long * cellpx * size
             wd := wide * cellpx * size
-            if kind == "leaf" {
-                leaf(x, out, cx, cy, ln, wd, turn, z, tag, bow * 0.7)
+            if shape >= 0 {
+                leaf(x, out, cx, cy, ln, wd, turn, z, tag, bow * 0.7, shape, holes)
+            } else if kind == "needle" {
+                // a pair or a trio of needles from one base
+                bx := cx - sin(turn + 1.5707963) * ln * 0.5
+                by := cy - sin(turn) * ln * 0.5
+                count := 2 + int(hash(kx, ky, salt + 8) * 1.8)
+                n := 0
+                for n < count {
+                    way := turn + (float(n) - float(count - 1) * 0.5) * 0.22 + bow * 0.2
+                    stick(x, out, bx, by, bx + sin(way + 1.5707963) * ln, by + sin(way) * ln, wd * 0.5, wd * 0.18, z, tag, 0.0, 1.0)
+                    n = n + 1
+                }
             } else {
                 // a bent stem in three parts with two side shoots
                 px0 := cx - sin(turn + 1.5707963) * ln * 0.5
@@ -657,6 +703,141 @@ func scatter(x, name, kind, grid, chance, long, wide, salt) {
     x.f[name + ".u"] = out[3]
     x.f[name + ".v"] = out[4]
     x.f[name + ".rib"] = out[5]
+    x.f[name + ".spot"] = out[6]
+}
+
+// find the separate objects on a plain background: labels[i] = 1.. for each, boxes holds x0 y0 x1 y1 per object
+func cutouts(ref) (labels, boxes) {
+    n := ref.w * ref.h
+    labels = alloc(n * 4)
+    todo := alloc(n * 4)
+    boxes = []int{}
+    br := px(ref, 2, 2, 0)
+    bg := px(ref, 2, 2, 1)
+    bb := px(ref, 2, 2, 2)
+    fg := alloc(n)
+    i := 0
+    for i < n {
+        d := absi(peek_u8(ref.p, i * 3) - br) + absi(peek_u8(ref.p, i * 3 + 1) - bg) + absi(peek_u8(ref.p, i * 3 + 2) - bb)
+        if d > 48 { poke_u8(fg, i, 1) }
+        i = i + 1
+    }
+    next := 1
+    i = 0
+    for i < n {
+        if peek_u8(fg, i) == 1 && peek_i32(labels, i * 4) == 0 {
+            top := 1
+            poke_i32(todo, 0, i)
+            poke_i32(labels, i * 4, next)
+            x0 := ref.w
+            y0 := ref.h
+            x1 := 0
+            y1 := 0
+            area := 0
+            for top > 0 {
+                top = top - 1
+                at := peek_i32(todo, top * 4)
+                ax := at % ref.w
+                ay := at / ref.w
+                area = area + 1
+                if ax < x0 { x0 = ax }
+                if ax > x1 { x1 = ax }
+                if ay < y0 { y0 = ay }
+                if ay > y1 { y1 = ay }
+                around := []int{at - 1, at + 1, at - ref.w, at + ref.w}
+                k := 0
+                for k < 4 {
+                    o := around[k]
+                    if o >= 0 && o < n && peek_u8(fg, o) == 1 && peek_i32(labels, o * 4) == 0 {
+                        poke_i32(labels, o * 4, next)
+                        poke_i32(todo, top * 4, o)
+                        top = top + 1
+                    }
+                    k = k + 1
+                }
+            }
+            if area > n / 800 {
+                boxes = append(boxes, next)
+                boxes = append(boxes, x0)
+                boxes = append(boxes, y0)
+                boxes = append(boxes, x1)
+                boxes = append(boxes, y1)
+            }
+            next = next + 1
+        }
+        i = i + 1
+    }
+    free(todo)
+    free(fg)
+}
+
+// strew the objects cut from a picture with a plain background (leaves, petals, pebbles...)
+func scatter_cutout(x, name, grid, chance, long, salt, path) {
+    ref := img_load(path)
+    labels, boxes := cutouts(ref)
+    count := len(boxes) / 5
+    if count == 0 { fail("scatter cutout: no separate object found on the background of " + path) }
+    hf := plane(x.n)
+    mask := plane(x.n)
+    id := plane(x.n)
+    col := alloc(x.n * 12)
+    cellpx := float(x.w) / float(grid)
+    cell := 0
+    for cell < grid * grid {
+        kx := cell % grid
+        ky := cell / grid
+        if hash(kx, ky, salt) < chance {
+            cx := (float(kx) + hash(kx, ky, salt + 1)) * cellpx
+            cy := (float(ky) + hash(kx, ky, salt + 2)) * cellpx
+            turn := hash(kx, ky, salt + 3) * 6.2831853
+            ca := sin(turn + 1.5707963)
+            sa := sin(turn)
+            z := 0.45 + 0.55 * hash(kx, ky, salt + 5)
+            tag := hash(kx, ky, salt + 6)
+            pick := int(hash(kx, ky, salt + 9) * float(count)) * 5
+            bw := boxes[pick + 3] - boxes[pick + 1] + 1
+            bh := boxes[pick + 4] - boxes[pick + 2] + 1
+            big := bw
+            if bh > big { big = bh }
+            step := float(big) / (long * cellpx * (0.75 + 0.5 * hash(kx, ky, salt + 4)))
+            reach := int(float(big) / step * 0.72) + 2
+            yy := 0 - reach
+            for yy <= reach {
+                xx := 0 - reach
+                for xx <= reach {
+                    sx := int((float(xx) * ca + float(yy) * sa) * step + float(boxes[pick + 1] + boxes[pick + 3]) * 0.5)
+                    sy := int((float(yy) * ca - float(xx) * sa) * step + float(boxes[pick + 2] + boxes[pick + 4]) * 0.5)
+                    if sx > 3 && sy > 3 && sx < ref.w - 4 && sy < ref.h - 4 {
+                        src := sy * ref.w + sx
+                        tagged := boxes[pick]
+                        // a pixel counts only with its neighbours: this trims the pale fringe off the edge
+                        if peek_i32(labels, src * 4) == tagged && peek_i32(labels, (src - 4) * 4) == tagged && peek_i32(labels, (src + 4) * 4) == tagged && peek_i32(labels, (src - 4 * ref.w) * 4) == tagged && peek_i32(labels, (src + 4 * ref.w) * 4) == tagged {
+                            at := wrap(int(floor(cy)) + yy, x.w) * x.w + wrap(int(floor(cx)) + xx, x.w)
+                            lum := float(px(ref, sx, sy, 0) + px(ref, sx, sy, 1) + px(ref, sx, sy, 2)) / 765.0
+                            zz := z * (0.88 + 0.12 * lum)
+                            if zz > fget(hf, at) {
+                                poke_f32(hf, at * 4, zz)
+                                poke_f32(mask, at * 4, 1.0)
+                                poke_f32(id, at * 4, tag)
+                                poke_f32(col, at * 12, float(px(ref, sx, sy, 0)) / 255.0)
+                                poke_f32(col, at * 12 + 4, float(px(ref, sx, sy, 1)) / 255.0)
+                                poke_f32(col, at * 12 + 8, float(px(ref, sx, sy, 2)) / 255.0)
+                            }
+                        }
+                    }
+                    xx = xx + 1
+                }
+                yy = yy + 1
+            }
+        }
+        cell = cell + 1
+    }
+    x.f[name] = hf
+    x.f[name + ".mask"] = mask
+    x.f[name + ".id"] = id
+    x.c[name + ".color"] = col
+    free(labels)
+    free(ref.p)
 }
 
 // colour each piece or stone from a patch of the reference image: patches are "cx cy length width degrees" in its pixels
@@ -773,8 +954,14 @@ func eval(x, name, t, line) {
         need(t, 7, line)
         blades(x, name, int(numarg(x, t[1])), int(numarg(x, t[2])), numarg(x, t[3]), numarg(x, t[4]), numarg(x, t[5]), x.seed * 73 + int(numarg(x, t[6])) * 6997)
     } else if op == "scatter" {
-        need(t, 7, line)
-        scatter(x, name, t[1], int(numarg(x, t[2])), numarg(x, t[3]), numarg(x, t[4]), numarg(x, t[5]), x.seed * 79 + int(numarg(x, t[6])) * 5779)
+        if len(t) > 1 && t[1] == "cutout" {
+            need(t, 7, line)
+            scatter_cutout(x, name, int(numarg(x, t[2])), numarg(x, t[3]), numarg(x, t[4]), x.seed * 83 + int(numarg(x, t[5])) * 6151, t[6])
+        } else {
+            holes := 0.0
+            if len(t) == 8 { holes = numarg(x, t[7]) } else { need(t, 7, line) }
+            scatter(x, name, t[1], int(numarg(x, t[2])), numarg(x, t[3]), numarg(x, t[4]), numarg(x, t[5]), x.seed * 79 + int(numarg(x, t[6])) * 5779, holes)
+        }
     } else if op == "heightblend" {
         // X = heightblend LOW TOP soft: X is 1 where TOP stands above LOW (use it as the mask), X.height the combined height
         need(t, 4, line)

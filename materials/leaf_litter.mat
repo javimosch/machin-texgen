@@ -1,45 +1,56 @@
-# forest floor: soil, twigs and two layers of fallen leaves
+# forest floor: soil, twigs, pine needles and fallen leaves of several shapes, with spots and holes
 material wood
 param leaves 0.9
 param twigs 0.6
+param holes 0.35
 d1 = noise 6 6 0.62
 d2 = noise 60 4 0.65
 dm = mix d1 d2 0.5
 soil = ramp dm #1c140d #33251a #4a3725 #5d4a33
 grit = dots 150 0.4 0.4 1
 soil2 = vary soil grit 1.0 1.5
-# old leaves underneath: darker and flatter
-old = scatter leaf 11 leaves 1.5 0.8 2
+nd = scatter needle 14 0.85 1.5 0.07 8
+nc = ramp nd.id #5a4020 #7a5a2c #8a6a30 #6a5a2a
+col0 = over soil2 nc nd.mask
+old = scatter oval 11 leaves 1.35 0.8 2 holes
 oc = ramp old.id #3b2a18 #54391d #6a4a24 #4a3320 #5c4526
 oc1 = vary oc d2 0.7 1.25
 ov = vary oc1 old.rib 1.0 1.45
-col = over soil2 ov old.mask
+col = over col0 ov old.mask
 tw = scatter twig 6 twigs 1.4 0.07 3
 bark = noise 90 3 0.6
 tc = ramp bark #2a1e14 #4c3a28 #6e5a42 #8a785c
 col2 = over col tc tw.mask
-# fresh leaves on top
-new = scatter leaf 8 leaves 1.15 0.62 4
-nc = ramp new.id #8a3d14 #b0601a #c88a22 #a8731f #7a4a1a #b59a3a #93451a
+# fresh leaves on top: lobed and pointed
 spot = noise 28 4 0.65
-nc1 = vary nc spot 0.62 1.3
-nc2 = vary nc1 new.rib 1.0 1.35
-tip = step new.u 0.55 1.0
-nc3 = vary nc2 tip 1.0 0.72
-col3 = over col2 nc3 new.mask
-# height, and soft light from it so that the leaves cast an edge
+lb = scatter lobed 7 leaves 1.15 0.7 6 holes
+lc = ramp lb.id #8a3d14 #a8541a #7a2c14 #b07a22
+lc1 = vary lc spot 0.65 1.3
+lc2 = vary lc1 lb.rib 1.0 1.35
+lc3 = vary lc2 lb.spot 1.0 0.7
+col3 = over col2 lc3 lb.mask
+pt = scatter leaf 9 leaves 1.15 0.6 4 holes
+pc = ramp pt.id #b0601a #c88a22 #a8731f #b59a3a #93451a
+pc1 = vary pc spot 0.62 1.3
+pc2 = vary pc1 pt.rib 1.0 1.35
+pc3 = vary pc2 pt.spot 1.0 0.72
+col4 = over col3 pc3 pt.mask
 a0 = mul dm 0.18
-a1 = mul old 0.4
-a2 = mul tw 0.55
-a3 = mul new 0.8
+a1 = mul nd 0.3
+a2 = mul old 0.4
+a3 = mul tw 0.55
+a4 = mul lb 0.75
+a5 = mul pt 0.85
 h0 = max a0 a1
 h1 = max h0 a2
-h = max h1 a3
+h2 = max h1 a3
+h3 = max h2 a4
+h = max h3 a5
 lit = light h 2.2
 l1 = max lit 0.55
 l2 = min l1 1.35
-shaded = vary col3 l2 0.0 1.0
+shaded = vary col4 l2 0.0 1.0
 albedo shaded
 height h
-rg = mix 0.95 0.7 new.mask
+rg = mix 0.95 0.7 pt.mask
 rough rg

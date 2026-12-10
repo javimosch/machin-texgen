@@ -1,0 +1,35 @@
+# forest floor with real leaf surfaces: leaves cut from a sheet of separate leaves (materials/refs/leaves.jpg)
+material wood
+param leaves 0.95
+d1 = noise 6 6 0.62
+d2 = noise 60 4 0.65
+dm = mix d1 d2 0.5
+soil = ramp dm #1c140d #33251a #4a3725 #5d4a33
+grit = dots 150 0.4 0.4 1
+soil2 = vary soil grit 1.0 1.5
+# a lower layer, darkened as if older and damp
+old = scatter cutout 7 leaves 1.5 2 materials/refs/leaves.jpg
+oc = vary old.color d2 0.25 0.6
+col = over soil2 oc old.mask
+tw = scatter twig 6 0.6 1.4 0.06 3
+bark = noise 90 3 0.6
+tc = ramp bark #2a1e14 #4c3a28 #6e5a42 #8a785c
+col2 = over col tc tw.mask
+new = scatter cutout 6 leaves 1.3 4 materials/refs/leaves.jpg
+nc = vary new.color d1 0.7 1.15
+col3 = over col2 nc new.mask
+a0 = mul dm 0.18
+a1 = mul old 0.4
+a2 = mul tw 0.55
+a3 = mul new 0.85
+h0 = max a0 a1
+h1 = max h0 a2
+h = max h1 a3
+lit = light h 2.2
+l1 = max lit 0.6
+l2 = min l1 1.3
+shaded = vary col3 l2 0.0 1.0
+albedo shaded
+height h
+rg = mix 0.95 0.65 new.mask
+rough rg
