@@ -11,6 +11,6 @@ print("func example_names() (n) { n = []string{" + ", ".join(json.dumps(f.stem) 
 body = " ".join('if name == %s { t = %s }' % (json.dumps(f.stem), json.dumps(f.read_text(encoding="utf-8"), ensure_ascii=False)) for f in files)
 print('func example_text(name) (t) { t = "" ' + body + " }")
 PY
-machin encode img.src maps.src view.src view_tpl.src proc.src update.src examples.src main.src > texgen.mfl
+machin encode img.src maps.src view.src view_tpl.src proc.src update.src examples.src telemetry.src main.src > texgen.mfl
 # ./build.sh --static makes the release binary (needs the static libssl, libcrypto and libz)
 machin build texgen.mfl -o texgen $1 --cflags "-I$PWD -I$PWD/vendor"

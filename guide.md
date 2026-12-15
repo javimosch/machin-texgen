@@ -86,3 +86,11 @@ Colour:
 - Math ops do not clamp: `sub` can go negative, and only `ramp`, `over`, `step` and the written images clamp to 0..1.
 - `rough NAME` is the roughness map (0 mirror, 1 matt). `material` picks the default roughness, bump strength and preview settings.
 - `seam` in the output: the wrap edge against ordinary columns; about 1 is clean. Rendered files tile by construction.
+
+## Telemetry
+texgen sends one anonymous usage event after a command finishes: tool, version, event (install on the first run, then run or error), verb (one of gen seam maps grid view render palette score spent examples guide), os, arch, exit class (0, 80, 90, 100, 110) and a UTC timestamp. No identifier, argument, file name, material name, path, prompt or error text. `version`, `update`, `install`, `uninstall`, `telemetry` and unknown commands send nothing.
+- The first run prints a 3-line notice on stderr (never stdout), once.
+- `texgen telemetry` prints the real next payload; `texgen telemetry --off` turns it off for good, `--on` back on.
+- `TEXGEN_TELEMETRY=0` or `DO_NOT_TRACK=1` turn it off for one run; it is off when `CI`, `GITHUB_ACTIONS`, `GITLAB_CI` or `BUILDKITE` is set.
+- Collector: https://grange.intrane.fr/t, override with `TEXGEN_TELEMETRY_URL`. The send is last, waits at most 2 seconds, never retries and never changes the exit code.
+

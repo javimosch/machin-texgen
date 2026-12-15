@@ -60,6 +60,16 @@ flatter and more regular than the AI references they imitate. **[Website](https:
 
 The binary carries starter materials (from v0.3.0): `texgen examples` lists them, `texgen examples --all --out mats` writes them.
 
+## Telemetry
+
+From v0.4.0 texgen counts its own use, anonymously, and says so on the first run. After a command finishes it sends one event to `https://grange.intrane.fr/t`: tool, version, `install` / `run` / `error`, the command name (`gen`, `seam`, `maps`, ...), os, arch, exit class and a timestamp. It never sends an identifier, arguments, file or material names, paths, prompts or error text. `version`, `update`, `install`, `uninstall` and unknown commands send nothing.
+
+    texgen telemetry          # the exact payload it would send next, and whether it is on
+    texgen telemetry --off    # off for good (--on to undo)
+    TEXGEN_TELEMETRY=0 texgen ...   # or DO_NOT_TRACK=1, for one run
+
+It is also off in CI (`CI`, `GITHUB_ACTIONS`, `GITLAB_CI`, `BUILDKITE`). The send waits at most 2 seconds, never retries, and never changes the result or exit code. Point `TEXGEN_TELEMETRY_URL` at your own collector to keep the signal in house. The protocol is [cli-telemetry-spec](https://github.com/javimosch/cli-telemetry-spec).
+
 ## Quick start
 
 Download the static Linux binary (x86_64) from the [releases](https://github.com/javimosch/machin-texgen/releases), or build it:
