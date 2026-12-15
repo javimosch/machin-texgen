@@ -52,6 +52,9 @@ flatter and more regular than the AI references they imitate. **[Website](https:
 
 ## Install and update
 
+    curl -fsSLO https://github.com/javimosch/machin-texgen/releases/download/v0.4.0/texgen-v0.4.0-x86_64-linux
+    curl -fsSLO https://github.com/javimosch/machin-texgen/releases/download/v0.4.0/texgen-v0.4.0-x86_64-linux.sha256
+    sha256sum -c texgen-v0.4.0-x86_64-linux.sha256
     chmod +x texgen-v*-x86_64-linux && ./texgen-v*-x86_64-linux install     # copies itself to ~/.local/bin/texgen
     texgen update            # --check only reports (exit 5 if newer); the previous binary stays as texgen.bak
     texgen uninstall
