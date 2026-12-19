@@ -1,10 +1,5 @@
 // self-update and self-install, after github.com/javimosch/cli-update-spec: the version is sha256[:12] of the released binary,
 // published in docs/version.json (GitHub Pages) with the release asset to download
-func die(code, kind, msg) {
-    println("{\"ok\":false,\"error\":" + json(msg) + ",\"type\":" + json(kind) + "}")
-    exit(code)
-}
-
 func flag(name) (on) {
     on = false
     a := args()

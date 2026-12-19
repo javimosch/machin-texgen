@@ -52,9 +52,9 @@ flatter and more regular than the AI references they imitate. **[Website](https:
 
 ## Install and update
 
-    curl -fsSLO https://github.com/javimosch/machin-texgen/releases/download/v0.4.0/texgen-v0.4.0-x86_64-linux
-    curl -fsSLO https://github.com/javimosch/machin-texgen/releases/download/v0.4.0/texgen-v0.4.0-x86_64-linux.sha256
-    sha256sum -c texgen-v0.4.0-x86_64-linux.sha256
+    curl -fsSLO https://github.com/javimosch/machin-texgen/releases/download/v0.4.1/texgen-v0.4.1-x86_64-linux
+    curl -fsSLO https://github.com/javimosch/machin-texgen/releases/download/v0.4.1/texgen-v0.4.1-x86_64-linux.sha256
+    sha256sum -c texgen-v0.4.1-x86_64-linux.sha256
     chmod +x texgen-v*-x86_64-linux && ./texgen-v*-x86_64-linux install     # copies itself to ~/.local/bin/texgen
     texgen update            # --check only reports (exit 5 if newer); the previous binary stays as texgen.bak
     texgen uninstall
@@ -65,7 +65,7 @@ The binary carries starter materials (from v0.3.0): `texgen examples` lists them
 
 ## Telemetry
 
-From v0.4.0 texgen counts its own use, anonymously, and says so on the first run. After a command finishes it sends one event to `https://grange.intrane.fr/t`: tool, version, `install` / `run` / `error`, the command name (`gen`, `seam`, `maps`, ...), os, arch, exit class and a timestamp. It never sends an identifier, arguments, file or material names, paths, prompts or error text. `version`, `update`, `install`, `uninstall` and unknown commands send nothing.
+From v0.4.1 texgen counts its own use, anonymously, and says so on the first run. After a command finishes it sends one event to `https://grange.intrane.fr/t`: tool, version, `install` / `run` / `error`, the command name (`gen`, `seam`, `maps`, ...), os, arch, exit class and a timestamp. It never sends an identifier, arguments, file or material names, paths, prompts or error text. `version`, `update`, `install`, `uninstall` and unknown commands send nothing.
 
     texgen telemetry          # the exact payload it would send next, and whether it is on
     texgen telemetry --off    # off for good (--on to undo)

@@ -1,0 +1,82 @@
+// the agent interface (cli-output-spec, cli-guide-spec): typed errors, guide and help-json as JSON
+
+func err_type(code) (t) {
+    t = "internal_error"
+    if code == 80 { t = "invalid_arguments" }
+    if code == 85 { t = "invalid_value" }
+    if code == 90 { t = "resource_unavailable" }
+    if code == 91 { t = "cannot_write" }
+    if code == 92 { t = "not_found" }
+    if code >= 100 && code < 110 { t = "external_error" }
+}
+
+func err_out(code, kind, msg) {
+    rec := "false"
+    if code >= 100 && code < 110 { rec = "true" }
+    hint := "[]"
+    if code == 80 { hint = "[\"texgen help-json\"]" }
+    if code == 85 || code == 92 { hint = "[\"texgen guide\"]" }
+    t := kind
+    if t == "" { t = err_type(code) }
+    println("{\"ok\":false,\"error\":{\"code\":" + str(code) + ",\"type\":" + json(t) + ",\"message\":" + json(msg) + ",\"recoverable\":" + rec + ",\"suggestions\":" + hint + "}}")
+    tel_report(code)
+    exit(code)
+}
+
+// every failure is a typed error; the exit code is the error code
+func die(code, kind, msg) { err_out(code, kind, msg) }
+
+func fail(msg) {
+    code := 100
+    if index(msg, "usage") == 0 { code = 80 }
+    if index(msg, "unknown") == 0 || index(msg, "colour") == 0 || index(msg, "set OPENROUTER") == 0 { code = 85 }
+    if index(msg, "cannot") == 0 || index(msg, "no albedo") == 0 { code = 92 }
+    if index(msg, "cannot write") == 0 { code = 91 }
+    err_out(code, "", msg)
+}
+
+func jarr(items) (s) {
+    s = "["
+    first := true
+    for _, it := range items {
+        if !first { s = s + "," }
+        s = s + json(it)
+        first = false
+    }
+    s = s + "]"
+}
+
+func guide(human) {
+    if human {
+        println(guide_text())
+        return
+    }
+    g := "{\"texgen\":" + json("tiling PBR textures from a text program, or painted by an image model") + ","
+    g = g + "\"one_liner\":" + json("texgen renders a .mat program into tiling PBR maps (albedo, height, normal, ao, roughness) for free and exactly, or paints one with an image model (gen, paid). The usual job: get one reference image, then write a .mat that reproduces it.") + ","
+    g = g + "\"model\":{\"input\":" + json("a .mat file: one statement per line, name = op args") + ",\"output\":" + json("PNG maps in a folder and one JSON object on stdout") + ",\"format\":" + json(guide_text()) + "},"
+    g = g + "\"loop\":" + jarr([]string{"texgen examples --all --out ex", "texgen render ex/NAME.mat --out out", "look at the PNGs, edit the .mat", "texgen view out  (sphere, floor, 2D)"}) + ","
+    g = g + "\"concepts\":{\"field\":" + json("a tiling square of values, normally 0..1") + ",\"layout\":" + json("stones, bricks, herringbone, blades, scatter: pieces that give .id, .mask, .u, .v") + ",\"param\":" + json("a named number you can override with --set name=value") + "},"
+    g = g + "\"commands\":{\"make\":" + jarr([]string{"texgen render FILE.mat --out DIR [--seed N] [--size 1024] [--set name=value]", "texgen examples [NAME|--all] [--out DIR]", "texgen gen SUBJECT --out DIR  (paid, needs OPENROUTER_API_KEY)"}) + ",\"inspect\":" + jarr([]string{"texgen palette IMG", "texgen grid IMG", "texgen seam IMG", "texgen maps IMG", "texgen score IMG", "texgen view DIR", "texgen spent", "texgen guide [--human]", "texgen help-json", "texgen version"}) + ",\"maintenance\":" + jarr([]string{"texgen telemetry [--off|--on]", "texgen update [--check] [--force]", "texgen install [--prefix DIR]", "texgen uninstall [--prefix DIR]"}) + "},"
+    g = g + "\"examples\":[{\"goal\":" + json("start from a working material") + ",\"do\":" + jarr([]string{"texgen examples --all --out ex", "texgen render ex/brick.mat --out out"}) + "}],"
+    g = g + "\"gotchas\":" + jarr([]string{"gen costs money; render is free", "the same file and seed give the same maps", "math ops do not clamp; only ramp, over, step and the written images do"}) + ","
+    g = g + "\"version\":" + json(version()) + ",\"see_also\":" + jarr([]string{"help-json", "version"}) + "}"
+    println("{\"ok\":true,\"version\":" + json(version()) + ",\"guide\":" + g + "}")
+}
+
+func help_json() {
+    j := "{\"ok\":true,\"tool\":\"texgen\",\"version\":" + json(version()) + ",\"output\":\"json\",\"commands\":{"
+    j = j + "\"render\":{\"args\":[\"FILE.mat\"],\"flags\":[\"--out DIR\",\"--seed N\",\"--size N\",\"--set name=value\"],\"auth\":false},"
+    j = j + "\"examples\":{\"args\":[\"NAME\"],\"flags\":[\"--all\",\"--out DIR\",\"--force\"],\"auth\":false},"
+    j = j + "\"gen\":{\"args\":[\"SUBJECT\"],\"flags\":[\"--size M\",\"--model M\",\"--quality Q\",\"--res R\",\"--out DIR\",\"--material M\",\"--max-usd X\"],\"auth\":true},"
+    j = j + "\"seam\":{\"args\":[\"IMG\"],\"flags\":[\"--method blend|model\",\"--band X\",\"--out FILE\"],\"auth\":false},"
+    j = j + "\"maps\":{\"args\":[\"IMG\"],\"flags\":[\"--material M\",\"--strength N\",\"--out DIR\"],\"auth\":false},"
+    j = j + "\"view\":{\"args\":[\"DIR\"],\"flags\":[\"--albedo FILE\",\"--out FILE\",\"--material M\",\"--strength N\"],\"auth\":false},"
+    j = j + "\"palette\":{\"args\":[\"IMG\"],\"flags\":[\"--n N\"],\"auth\":false},\"grid\":{\"args\":[\"IMG\"],\"flags\":[\"--out FILE\"],\"auth\":false},"
+    j = j + "\"score\":{\"args\":[\"IMG\"],\"auth\":false},\"spent\":{\"args\":[],\"auth\":false},"
+    j = j + "\"guide\":{\"args\":[],\"flags\":[\"--human\"],\"auth\":false},\"help-json\":{\"args\":[],\"auth\":false},\"version\":{\"args\":[],\"auth\":false},"
+    j = j + "\"telemetry\":{\"args\":[],\"flags\":[\"--off\",\"--on\"],\"auth\":false},\"update\":{\"args\":[],\"flags\":[\"--check\",\"--force\"],\"auth\":false},"
+    j = j + "\"install\":{\"args\":[],\"flags\":[\"--prefix DIR\"],\"auth\":false},\"uninstall\":{\"args\":[],\"flags\":[\"--prefix DIR\"],\"auth\":false}},"
+    j = j + "\"exit_codes\":{\"0\":\"success\",\"80\":\"invalid arguments\",\"85\":\"invalid value\",\"90\":\"resource unavailable\",\"91\":\"cannot write\",\"92\":\"file not found\",\"100\":\"external or network error\",\"110\":\"internal error\"},"
+    j = j + "\"env\":[\"OPENROUTER_API_KEY\",\"TEXGEN_LEDGER\",\"TEXGEN_TELEMETRY=0\",\"DO_NOT_TRACK=1\"],\"see_also\":[\"guide\",\"version\"]}"
+    println(j)
+}
