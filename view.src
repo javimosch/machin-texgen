@@ -34,6 +34,9 @@ func cmd_view() {
     html = replace(html, "__ALBEDO__", a)
     html = replace(html, "__METAL__", str(mat.metal))
     html = replace(html, "__DISP__", str(mat.disp))
+    rel := relief_for(dir)
+    html = replace(html, "__TILE_M__", str(rel.tile_m))
+    html = replace(html, "__DEPTH_M__", str(rel.depth_m))
     html = replace(html, "__MATERIAL__", mat.name)
     html = replace(html, "__HEIGHT__", data_uri(maps + "/height.png"))
     html = replace(html, "__NORMAL__", data_uri(maps + "/normal.png"))
@@ -41,5 +44,5 @@ func cmd_view() {
     html = replace(html, "__ROUGHNESS__", data_uri(maps + "/roughness.png"))
     out := opt("out", dir + "/view.html")
     if write_file_bytes(out, bytes(html)) < 0 { fail("cannot write " + out) }
-    println("{\"ok\":true,\"page\":" + json(out) + ",\"material\":" + json(mat.name) + ",\"albedo\":" + json(albedo) + ",\"maps\":" + json(maps) + "}")
+    println("{\"ok\":true,\"page\":" + json(out) + ",\"material\":" + json(mat.name) + ",\"albedo\":" + json(albedo) + ",\"maps\":" + json(maps) + ",\"relief\":" + relief_text(rel) + "}")
 }

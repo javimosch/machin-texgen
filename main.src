@@ -239,7 +239,7 @@ func cmd_grid() {
     println("{\"ok\":true,\"file\":" + json(out) + ",\"line_every_px\":64}")
 }
 
-func version() (v) { v = "0.4.1" }
+func version() (v) { v = "0.5.0" }
 
 func main() {
     cmd := positional(0)
@@ -269,6 +269,8 @@ func main() {
         cmd_view()
     } else if cmd == "render" {
         cmd_render()
+    } else if cmd == "preview" {
+        cmd_preview()
     } else if cmd == "palette" {
         cmd_palette()
     } else if cmd == "score" {

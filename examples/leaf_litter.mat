@@ -1,5 +1,7 @@
 # forest floor: soil, twigs, pine needles and fallen leaves of several shapes, with spots and holes
 material wood
+tile 0.8
+depth 0.03
 param leaves 0.9
 param twigs 0.6
 param holes 0.35

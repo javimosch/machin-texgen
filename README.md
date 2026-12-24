@@ -50,11 +50,25 @@ flatter and more regular than the AI references they imitate. **[Website](https:
     tw = scatter twig 6 0.6 1.4 0.07 3        # grid, chance, length, thickness, salt
     lv = scatter cutout 6 0.95 1.3 4 materials/refs/leaves.jpg    # grid, chance, size, salt, sheet
 
+## Relief depth and preview
+
+The height map always uses 0..1, so it does not say whether white is 3 mm or 30 cm above black. Two lines in a `.mat` do:
+
+    tile 1.3       # metres one tile covers
+    depth 0.012    # metres between black and white in height.png
+
+`render` writes them to `relief.json`, `view` displaces to true scale, and `preview` draws the result as a PNG with no browser: a
+low-angle view with sun shadows, and a cross-section of one tile underneath at the same scale up as across.
+
+    texgen render examples/brick.mat --out out
+    texgen preview out --angle 20            # out/preview.png
+    texgen preview out --depth 0.03          # try another depth without rendering again
+
 ## Install and update
 
-    curl -fsSLO https://github.com/javimosch/machin-texgen/releases/download/v0.4.1/texgen-v0.4.1-x86_64-linux
-    curl -fsSLO https://github.com/javimosch/machin-texgen/releases/download/v0.4.1/texgen-v0.4.1-x86_64-linux.sha256
-    sha256sum -c texgen-v0.4.1-x86_64-linux.sha256
+    curl -fsSLO https://github.com/javimosch/machin-texgen/releases/download/v0.5.0/texgen-v0.5.0-x86_64-linux
+    curl -fsSLO https://github.com/javimosch/machin-texgen/releases/download/v0.5.0/texgen-v0.5.0-x86_64-linux.sha256
+    sha256sum -c texgen-v0.5.0-x86_64-linux.sha256
     chmod +x texgen-v*-x86_64-linux && ./texgen-v*-x86_64-linux install     # copies itself to ~/.local/bin/texgen
     texgen update            # --check only reports (exit 5 if newer); the previous binary stays as texgen.bak
     texgen uninstall

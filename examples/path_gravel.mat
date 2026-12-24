@@ -1,5 +1,7 @@
 # dirt path with small pebbles and grass tufts, in the colours of the game's gravel layer (3 m per repeat)
 material stone
+tile 1.0
+depth 0.025
 param pebbles 0.3
 param tufts 0.8
 d1 = noise 4 6 0.65

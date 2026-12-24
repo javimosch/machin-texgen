@@ -16,7 +16,13 @@ You are the fitting loop: render, LOOK at the PNGs, edit the file, repeat.
 ## .mat files
 One statement per line; `#` starts a comment line. `name = op args...`; an arg is a number, a param name or an earlier name.
 Every field is a tiling square of values, normally 0..1. Colours are `#rrggbb` (lower case) or a colour field.
-Required: `albedo NAME`, `height NAME`. Optional: `rough NAME`, `material stone|wood|metal|fabric`, `param NAME VALUE`.
+Required: `albedo NAME`, `height NAME`. Optional: `rough NAME`, `material stone|wood|metal|fabric`, `param NAME VALUE`,
+`tile METRES` (how wide one tile is) and `depth METRES` (how far white stands above black in the height map).
+
+Give `tile` and `depth` real values (a brick wall: `tile 1.3`, `depth 0.012`). The height map uses 0..1 whatever the material, so
+these are the only record of its scale: they go to `relief.json`, `view` displaces to true scale, and `texgen preview DIR` writes
+`preview.png`, a low-angle view with sun shadows and a true-proportion cross-section. Look at it: spikes mean too much depth.
+The normal map does not change with `depth`; use `--strength` for that.
 
 Layouts (X also gives X.id, a random value per piece; X.mask; X.u X.v, position inside the piece):
     X = stones grid radius salt          one rounded stone per grid cell (radius ~0.6-0.8 cell units); also X.dome (round profile)

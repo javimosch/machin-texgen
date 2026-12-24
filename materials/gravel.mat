@@ -1,5 +1,7 @@
 # river gravel: three sizes of stones, each skinned with a stone cut from the reference
 material stone
+tile 1.0
+depth 0.03
 param size 24
 a = stones size 0.6 1
 b = stones 48 0.68 2

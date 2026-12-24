@@ -7,8 +7,8 @@ button{background:#2b3a55;color:#fff;border:0;border-radius:6px;padding:6px 12px
 label{display:grid;grid-template-columns:78px 1fr 34px;gap:6px;align-items:center;margin-top:7px}input[type=range]{width:100%}
 #maps{display:flex;gap:4px;margin-top:10px}#maps img{width:46px;height:46px;border-radius:4px}
 </style></head><body>
-<div id="ui"><b>__TITLE__</b> · __MATERIAL__<div style="margin:8px 0"><button data-m="sphere">Sphere</button> <button data-m="floor">Floor</button> <button data-m="flat">2D</button></div>
-<div id="sliders"></div><label>light turns<input type="checkbox" id="spin" checked></label><div id="maps"></div><div id="err"></div></div>
+<div id="ui"><b>__TITLE__</b> · __MATERIAL__<div style="margin:8px 0"><button data-m="sphere">Sphere</button> <button data-m="floor">Floor</button> <button data-m="flat">2D</button> <button data-m="low">Low</button></div>
+<div id="sliders"></div><div id="scale"></div><label>light turns<input type="checkbox" id="spin" checked></label><div id="maps"></div><div id="err"></div></div>
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
@@ -36,12 +36,21 @@ const sphere = new THREE.Mesh(new THREE.SphereGeometry(1, 384, 192), mat);
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(6, 6, 512, 512), mat); floor.rotation.x = -Math.PI/2;
 const flat = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshBasicMaterial({map:tex.albedo, toneMapped:false})); flat.rotation.x = -Math.PI/2;
 scene.add(sphere, floor, flat);
+const TILE_M = __TILE_M__, DEPTH_M = __DEPTH_M__, TRUE_SCALE = TILE_M > 0 && DEPTH_M > 0;
+// with a declared depth the slider is in centimetres and the mesh is displaced to true scale; without, in scene units
 const val = {normal:1, height:__DISP__, ao:0.8, roughness:1, repeat:3};
 const range = {normal:[0,3], height:[0,0.12], ao:[0,2], roughness:[0,1.4], repeat:[1,8]};
+if (TRUE_SCALE) {
+  val['depth cm'] = +(DEPTH_M*100).toFixed(2); range['depth cm'] = [0, +(DEPTH_M*300).toFixed(2)]; delete val.height;
+  document.getElementById('scale').textContent = `true scale: tile ${TILE_M} m, depth ${+(DEPTH_M*100).toFixed(2)} cm`;
+}
 let mode = 'sphere';
 function apply() {
   mat.normalScale.set(val.normal, val.normal); mat.aoMapIntensity = val.ao; mat.roughness = val.roughness;
-  mat.displacementScale = val.height; mat.displacementBias = -val.height/2;
+  // one tile spans 6/repeat units on the floor and 2*PI/repeat round the sphere
+  const span = (mode === 'sphere' ? 2*Math.PI : 6) / val.repeat;
+  const d = TRUE_SCALE ? val['depth cm']/100/TILE_M*span : val.height;
+  mat.displacementScale = d; mat.displacementBias = -d/2;
   const x = mode === 'sphere' ? val.repeat : val.repeat, y = mode === 'sphere' ? val.repeat/2 : val.repeat;
   for (const t of Object.values(tex)) t.repeat.set(x, y);
 }
@@ -52,13 +61,13 @@ for (const k in val) {
   document.getElementById('sliders').appendChild(l);
 }
 function show(m) {
-  mode = m; sphere.visible = m === 'sphere'; floor.visible = m === 'floor'; flat.visible = m === 'flat';
-  cam.position.set(...(m === 'sphere' ? [0, 0.4, 3.4] : m === 'floor' ? [0, 1.4, 3.2] : [0, 8.6, 0.001]));
+  mode = m; sphere.visible = m === 'sphere'; floor.visible = m === 'floor' || m === 'low'; flat.visible = m === 'flat';
+  cam.position.set(...(m === 'sphere' ? [0, 0.4, 3.4] : m === 'floor' ? [0, 1.4, 3.2] : m === 'low' ? [0, 0.35, 2.4] : [0, 8.6, 0.001]));
   orbit.target.set(0, 0, 0); orbit.update(); apply();
   for (const b of document.querySelectorAll('button')) b.classList.toggle('on', b.dataset.m === m);
 }
 for (const b of document.querySelectorAll('button')) b.onclick = () => show(b.dataset.m);
-show(['floor','flat'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'sphere');
+show(['floor','flat','low'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'sphere');
 addEventListener('resize', () => { cam.aspect = innerWidth/innerHeight; cam.updateProjectionMatrix(); R.setSize(innerWidth, innerHeight); });
 let a = 0.8;
 R.setAnimationLoop(() => { if (document.getElementById('spin').checked) a += 0.004; sun.position.set(Math.cos(a)*3, 2.2, Math.sin(a)*3); R.render(scene, cam); });

@@ -1,0 +1,189 @@
+// relief depth: how big one tile is and how deep its height map goes, and a preview that draws it at true scale
+
+// tile_m: width of one tile; depth_m: height between black and white in height.png. 0 means not declared.
+type Relief struct {
+    tile_m float
+    depth_m float
+}
+
+func metres(s, what) (v) {
+    v = parse_float(s)
+    if !(v > 0.0 && v < 1000.0) { fail("unknown " + what + ": " + s + " (metres, above 0)") }
+}
+
+// the folder's relief.json, then --tile and --depth on top
+func relief_for(dir) (r) {
+    r = Relief{0.0, 0.0}
+    src := bytes_str(read_file_bytes(dir + "/relief.json"))
+    if src != "" { r = parse(src, Relief{}) }
+    if opt("tile", "") != "" { r.tile_m = metres(opt("tile", ""), "tile") }
+    if opt("depth", "") != "" { r.depth_m = metres(opt("depth", ""), "depth") }
+}
+
+func relief_text(r) (s) { s = "{\"tile_m\":" + str(r.tile_m) + ",\"depth_m\":" + str(r.depth_m) + "}" }
+
+// the height map as 0..1, tiling, bilinear
+func height_at(hm, u, v) (h) {
+    fx := (u - floor(u)) * float(hm.w) - 0.5
+    fy := (v - floor(v)) * float(hm.h) - 0.5
+    x0 := int(floor(fx))
+    y0 := int(floor(fy))
+    tx := fx - floor(fx)
+    ty := fy - floor(fy)
+    xa := wrap(x0, hm.w)
+    xb := wrap(x0 + 1, hm.w)
+    ya := wrap(y0, hm.h)
+    yb := wrap(y0 + 1, hm.h)
+    top := float(px(hm, xa, ya, 0)) * (1.0 - tx) + float(px(hm, xb, ya, 0)) * tx
+    low := float(px(hm, xa, yb, 0)) * (1.0 - tx) + float(px(hm, xb, yb, 0)) * tx
+    h = (top * (1.0 - ty) + low * ty) / 255.0
+}
+
+func first_image(dir, names) (path) {
+    path = ""
+    i := 0
+    for i < len(names) {
+        if path == "" && len(read_file_bytes(dir + "/" + names[i])) > 0 { path = dir + "/" + names[i] }
+        i = i + 1
+    }
+}
+
+// texgen preview DIR: ray-marches the tiled height field at true scale from a low camera, with a sun that casts shadows,
+// and draws the cross-section of one tile underneath, the same scale up as across
+func cmd_preview() {
+    dir := positional(1)
+    if dir == "" { fail("usage: texgen preview <dir> [--out FILE] [--size 960] [--angle 25] [--tile M] [--depth M]") }
+    r := relief_for(dir)
+    if r.tile_m <= 0.0 || r.depth_m <= 0.0 { die(85, "invalid_value", "no relief depth: add `tile M` and `depth M` lines to the .mat, or pass --tile and --depth") }
+    albedo := first_image(dir, []string{"albedo-seamless.png", "blend.png", "albedo.png"})
+    height := first_image(dir, []string{"height.png", "maps/height.png"})
+    if albedo == "" || height == "" { fail("cannot read albedo and height maps in " + dir) }
+    col := img_load(albedo)
+    hm := img_load(height)
+    w := int(num(opt("size", "960")))
+    if w < 64 || w > 4096 { fail("unknown size: 64 to 4096") }
+    angle := num(opt("angle", "25"))
+    if angle < 5.0 || angle > 90.0 { fail("unknown angle: 5 to 90 degrees above the surface") }
+    view_h := w * 9 / 16
+    d := r.depth_m / r.tile_m
+    strip := int(d * float(w)) + 24
+    out := img_new(w, view_h + strip)
+    pitch := angle * 3.14159265 / 180.0
+    fwd_y := 0.0 - sin(pitch)
+    fwd_z := 0.0 - cos(pitch)
+    up_y := cos(pitch)
+    up_z := 0.0 - sin(pitch)
+    fov := 0.3639702
+    dist := 1.0 / fov
+    oy := d * 0.5 + dist * sin(pitch)
+    oz := dist * cos(pitch)
+    step := 1.0 / float(w)
+    sx := 0.5
+    sy := 0.55
+    sz := 0.25
+    sl := sqrt(sx * sx + sy * sy + sz * sz)
+    sx = sx / sl
+    sy = sy / sl
+    sz = sz / sl
+    y := 0
+    for y < view_h {
+        x := 0
+        for x < w {
+            a := (2.0 * (float(x) + 0.5) / float(w) - 1.0) * fov
+            b := (1.0 - 2.0 * (float(y) + 0.5) / float(view_h)) * fov * float(view_h) / float(w)
+            rx := a
+            ry := fwd_y + b * up_y
+            rz := fwd_z + b * up_z
+            cr := 40
+            cg := 44
+            cb := 52
+            if ry < -0.001 {
+                t := (oy - d) / (0.0 - ry)
+                flat := sqrt(rx * rx + rz * rz)
+                dt := step / (flat + 0.001)
+                if dt * (0.0 - ry) > d / 16.0 { dt = d / 16.0 / (0.0 - ry) }
+                lo := t
+                hit := false
+                for !hit && oy + ry * t > 0.0 - d * 0.01 {
+                    if oy + ry * t <= height_at(hm, rx * t + 0.5, oz + rz * t + 0.5) * d {
+                        hit = true
+                    } else {
+                        lo = t
+                        t = t + dt
+                    }
+                }
+                k := 0
+                for k < 6 {
+                    mid := (lo + t) * 0.5
+                    if oy + ry * mid <= height_at(hm, rx * mid + 0.5, oz + rz * mid + 0.5) * d { t = mid } else { lo = mid }
+                    k = k + 1
+                }
+                u := rx * t + 0.5
+                v := oz + rz * t + 0.5
+                h := height_at(hm, u, v) * d
+                e := 1.0 / float(hm.w)
+                nx := (height_at(hm, u - e, v) - height_at(hm, u + e, v)) * d / (2.0 * e)
+                nz := (height_at(hm, u, v - e) - height_at(hm, u, v + e)) * d / (2.0 * e)
+                nl := sqrt(nx * nx + 1.0 + nz * nz)
+                lam := (nx * sx + sy + nz * sz) / nl
+                if lam < 0.0 { lam = 0.0 }
+                // towards the sun until the ray clears the highest possible point
+                s := step
+                for lam > 0.0 && h + sy * s < d {
+                    if height_at(hm, u + sx * s, v + sz * s) * d > h + sy * s + d * 0.01 { lam = 0.0 }
+                    s = s + step * 1.5
+                }
+                light := 0.35 + 0.95 * lam
+                cx := wrap(int(floor(u * float(col.w))), col.w)
+                cy := wrap(int(floor(v * float(col.h))), col.h)
+                cr = int(float(px(col, cx, cy, 0)) * light)
+                cg = int(float(px(col, cx, cy, 1)) * light)
+                cb = int(float(px(col, cx, cy, 2)) * light)
+            }
+            setpx(out, x, y, 0, cr)
+            setpx(out, x, y, 1, cg)
+            setpx(out, x, y, 2, cb)
+            x = x + 1
+        }
+        y = y + 1
+    }
+    // cross-section, true proportions, along the row whose height varies most (a fixed row can fall in a mortar line)
+    cut := 0.0
+    most := -1
+    j := 0
+    for j < 64 {
+        at := (float(j) + 0.5) / 64.0
+        low := 1.0
+        high := 0.0
+        i := 0
+        for i < 256 {
+            q := height_at(hm, (float(i) + 0.5) / 256.0, at)
+            if q < low { low = q }
+            if q > high { high = q }
+            i = i + 1
+        }
+        if int((high - low) * 255.0) > most {
+            most = int((high - low) * 255.0)
+            cut = at
+        }
+        j = j + 1
+    }
+    x := 0
+    for x < w {
+        top := int(height_at(hm, (float(x) + 0.5) / float(w), cut) * d * float(w))
+        row := 0
+        for row < strip {
+            up := strip - 9 - row
+            shade := 24
+            if up >= 0 && up <= top { shade = 190 }
+            if up == 0 - 1 { shade = 110 }
+            c := 0
+            for c < 3 { setpx(out, x, view_h + row, c, shade) c = c + 1 }
+            row = row + 1
+        }
+        x = x + 1
+    }
+    dest := opt("out", dir + "/preview.png")
+    img_save(out, dest)
+    println("{\"ok\":true,\"file\":" + json(dest) + ",\"relief\":" + relief_text(r) + ",\"depth_per_tile\":" + str(d) + ",\"angle\":" + str(angle) + ",\"section_v\":" + str(cut) + "}")
+}

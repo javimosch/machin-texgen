@@ -1240,6 +1240,8 @@ type Result struct {
     height string
     rough string
     material string
+    tile string
+    depth string
 }
 
 // evaluates one file into x; `set` wins over the file's param lines
@@ -1251,6 +1253,8 @@ func run_file(x, path, set, depth) (r) {
     height := ""
     rough := ""
     mname := "stone"
+    tile := ""
+    depth_line := ""
     lines := split(src, "\n")
     l := 0
     for l < len(lines) {
@@ -1273,6 +1277,10 @@ func run_file(x, path, set, depth) (r) {
             rough = t[1]
         } else if t[0] == "material" {
             mname = t[1]
+        } else if t[0] == "tile" && len(t) == 2 {
+            tile = t[1]
+        } else if t[0] == "depth" && len(t) == 2 {
+            depth_line = t[1]
         } else if len(t) > 3 && t[1] == "=" && t[2] == "include" {
             include(x, t[0], t, depth)
         } else if len(t) > 2 && t[1] == "=" {
@@ -1289,7 +1297,7 @@ func run_file(x, path, set, depth) (r) {
         l = l + 1
     }
     if albedo == "" || height == "" { fail(path + " needs an `albedo NAME` and a `height NAME` line") }
-    r = Result{albedo, height, rough, mname}
+    r = Result{albedo, height, rough, mname, tile, depth_line}
 }
 
 // NAME = include other.mat [param=value ...]: NAME is its colour, NAME.height and NAME.rough its other maps
@@ -1340,6 +1348,12 @@ func cmd_render() {
     rough := out.rough
     mname := out.material
     mat := material(mname)
+    // the top file's tile and depth (an included layer's are its own), unless --tile / --depth say otherwise
+    rel := Relief{0.0, 0.0}
+    if out.tile != "" { rel.tile_m = metres(out.tile, "tile") }
+    if out.depth != "" { rel.depth_m = metres(out.depth, "depth") }
+    if opt("tile", "") != "" { rel.tile_m = metres(opt("tile", ""), "tile") }
+    if opt("depth", "") != "" { rel.depth_m = metres(opt("depth", ""), "depth") }
     dir := opt("out", replace(path, ".mat", ""))
     mkdirs(dir)
     col := colour(x, albedo)
@@ -1367,8 +1381,10 @@ func cmd_render() {
     img_save(ao, dir + "/ao.png")
     img_save(rm, dir + "/roughness.png")
     remember(dir, mat.name)
+    // always written, so a re-render never leaves another material's depth behind
+    if write_file_bytes(dir + "/relief.json", bytes(relief_text(rel))) < 0 { fail("cannot write in " + dir) }
     if write_file_bytes(dir + "/procedural", bytes(path)) < 0 { fail("cannot write in " + dir) }
-    println("{\"ok\":true,\"dir\":" + json(dir) + ",\"seed\":" + str(x.seed) + ",\"size\":" + str(w) + ",\"seam\":" + score_json(img) + ",\"cost_usd\":0,\"ms\":" + str(now_ms() - t0) + "}")
+    println("{\"ok\":true,\"dir\":" + json(dir) + ",\"seed\":" + str(x.seed) + ",\"size\":" + str(w) + ",\"seam\":" + score_json(img) + ",\"relief\":" + relief_text(rel) + ",\"cost_usd\":0,\"ms\":" + str(now_ms() - t0) + "}")
 }
 
 // the colours of a reference image, dark to light, for ramps
