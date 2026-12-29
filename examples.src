@@ -2,7 +2,7 @@
 func cmd_examples() {
     names := example_names()
     want := positional(1)
-    dir := opt("out", ".")
+    dir := opt("out", "texgen-examples")
     written := []string{}
     i := 0
     for i < len(names) {

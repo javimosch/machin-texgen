@@ -239,7 +239,7 @@ func cmd_grid() {
     println("{\"ok\":true,\"file\":" + json(out) + ",\"line_every_px\":64}")
 }
 
-func version() (v) { v = "0.5.0" }
+func version() (v) { v = "0.5.1" }
 
 func main() {
     cmd := positional(0)

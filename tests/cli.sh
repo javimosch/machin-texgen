@@ -6,6 +6,7 @@ ok() { if eval "$2" >/dev/null 2>&1; then echo "pass $1"; else echo "FAIL $1"; f
 code() { "$P" "$@" >/dev/null 2>&1; echo $?; }
 ok version      '"$P" version | grep -q "\"tool\":\"texgen\""'
 ok examples     '"$P" examples | grep -q brick'
+ok examples_default 'mkdir -p $T/ex && (cd $T/ex && "$P" examples --all >/dev/null) && [ -s $T/ex/texgen-examples/brick.mat ] && [ "$(ls $T/ex)" = texgen-examples ]'
 ok update_args  '[ $(code update --help) = 80 ]'
 # telemetry: against a local listener only, in a throwaway home
 cat > $T/srv.py <<'PY'
